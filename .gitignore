@@ -6,6 +6,7 @@ dist/
 *.tsbuildinfo
 playwright-report/
 test-results/
+artifacts/
 .supabase/
 .wrangler/
 supabase/.temp/

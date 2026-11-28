@@ -1,4 +1,5 @@
 import{test,expect,type Page}from'@playwright/test';
+test('dashboard renders for visual review',async({page},testInfo)=>{await page.goto('/');await expect(page.getByRole('heading',{name:'Welcome back, Alex.'})).toBeVisible();await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:`artifacts/tennis-legends-${testInfo.project.name}.png`,fullPage:true});});
 async function go(page:Page,label:string){if(await page.getByRole('button',{name:'Open navigation',exact:true}).isVisible())await page.getByRole('button',{name:'Open navigation',exact:true}).click();await page.getByRole('navigation',{name:'Main navigation',exact:true}).getByRole('button',{name:label}).click();}
 test('autosaves a searchable pick and keeps it after reload',async({page})=>{
   await page.goto('/');await expect(page.getByRole('heading',{name:'Welcome back, Alex.'})).toBeVisible();

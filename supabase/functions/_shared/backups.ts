@@ -3,18 +3,23 @@ import { normalizeName,parseScore,type MatchResult } from '@engine';
 
 export type BackupProvider='matchstat'|'tennisapi'|'livetennis'|'apify';
 export interface BackupResult { result?:MatchResult;confirmedLive?:boolean;provider:BackupProvider }
+const dayCache=new Map<string,{at:number;payload:any}>();
 // Provider account URLs differ by subscription/product. Set the documented account endpoint in secrets.
 // Every adapter accepts native score fields or the stable normalized response documented in README.
-export async function queryBackup(provider:BackupProvider,names:{a:string;b:string},date:string):Promise<BackupResult|null>{
+export async function queryBackup(provider:BackupProvider,names:{a:string;b:string},date:string,bulk=false):Promise<BackupResult|null>{
   const prefix=provider.toUpperCase();const endpoint=Deno.env.get(`${prefix}_URL`),key=Deno.env.get(`${prefix}_KEY`);
   if(!endpoint||!key)return null;
-  const allowed=await checked(db().rpc('reserve_backup',{p_provider:provider,p_daily_limit:provider==='matchstat'?45:provider==='livetennis'?90:provider==='apify'?5:20,p_monthly_limit:provider==='tennisapi'?450:provider==='apify'?40:null}));
-  if(!allowed)return null;
+  const cacheKey=`${provider}-${date}`;const cached=bulk?dayCache.get(cacheKey):null;
+  if(!cached||Date.now()-cached.at>60_000){
+    const allowed=await checked(db().rpc('reserve_backup',{p_provider:provider,p_daily_limit:provider==='matchstat'?45:provider==='livetennis'?90:provider==='apify'?5:20,p_monthly_limit:provider==='tennisapi'?450:provider==='apify'?40:null}));
+    if(!allowed)return null;
+  }
   const url=new URL(endpoint);if(url.protocol!=='https:')throw new Error('Backup endpoints must use HTTPS');
-  url.searchParams.set('date',date);url.searchParams.set('player_a',names.a);url.searchParams.set('player_b',names.b);
+  url.searchParams.set('date',date);if(!bulk){url.searchParams.set('player_a',names.a);url.searchParams.set('player_b',names.b);}
   const headers:Record<string,string>=provider==='matchstat'?{'X-RapidAPI-Key':key,'X-RapidAPI-Host':url.host}:{Authorization:`Bearer ${key}`};
   if(provider==='livetennis')headers['X-API-Key']=key;
-  const payload=await fetchJson(url.toString(),headers);
+  const payload=cached&&Date.now()-cached.at<=60_000?cached.payload:await fetchJson(url.toString(),headers);
+  if(bulk)dayCache.set(cacheKey,{at:Date.now(),payload});
   const rows=Array.isArray(payload)?payload:Array.isArray(payload.matches)?payload.matches:Array.isArray(payload.data)?payload.data:Array.isArray(payload.events)?payload.events:[payload];
   const a=normalizeName(names.a),b=normalizeName(names.b);
   const candidates=rows.flatMap((row:any)=>{

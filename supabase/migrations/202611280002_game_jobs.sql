@@ -14,7 +14,7 @@ begin
     scheduled_at=coalesce(p_scheduled,scheduled_at),updated_at=now(),last_feed_change_at=now(),
     started_at=case when p_status in ('live','completed','retired','defaulted') then coalesce(started_at,now()) else started_at end,
     ended_at=case when terminal then coalesce(ended_at,now()) else null end,
-    stale_level=0,stale_flagged_at=null where id=p_id;
+    stale_level=0,backup_step=0,stale_flagged_at=null where id=p_id;
   if terminal then
     advancing:=case p_winner when 'A' then m.player_a else m.player_b end;
     select id into parent_id from public.matches where draw_id=m.draw_id and round=m.round+1 and match_no=(m.match_no+1)/2;

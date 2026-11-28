@@ -1,5 +1,6 @@
 import { db,json,jobAuthorized,checked,fetchJson,alertAdmins } from '../_shared/http.ts';
 import { parseEspn,inferRound,type FeedMatch } from '../_shared/espn.ts';
+import {normalizeName} from '@engine';
 
 Deno.serve(async(req)=>{
   if(req.method!=='POST')return json({error:'POST required'},405);
@@ -7,7 +8,7 @@ Deno.serve(async(req)=>{
   const client=db();let runId:number|undefined;
   try{
     const run=await checked(client.from('sync_runs').insert({}).select('id').single());runId=run.id;
-    const tournaments=await checked(client.from('tournaments').select('id,timezone,starts_on,ends_on').in('status',['open','live']));
+    const tournaments=await checked(client.from('tournaments').select('id,name,timezone,starts_on,ends_on').in('status',['open','live']));
     if(!tournaments.length){await checked(client.from('sync_runs').update({finished_at:new Date().toISOString(),ok:true,matches_changed:0}).eq('id',runId));return json({changed:0,reason:'No active tournaments'});}
     const draws=await checked(client.from('draws').select('*').in('tournament_id',tournaments.map(t=>t.id)));
     const players=await checked(client.from('players').select('*'));
@@ -25,7 +26,7 @@ Deno.serve(async(req)=>{
           // Ignore unrelated events; ambiguous or potentially relevant unmatched rows require review.
           if(!candidatesA.length&&!candidatesB.length)continue;
           const a=candidatesA.length===1?candidatesA[0]:null,b=candidatesB.length===1?candidatesB[0]:null;
-          const eligible=draws.filter(d=>d.tour===tour&&(!d.external_ref||d.external_ref===result.eventId));
+          const eligible=draws.filter(d=>d.tour===tour&&(d.external_ref?d.external_ref===result.eventId:tournaments.some(t=>t.id===d.tournament_id&&normalizeName(t.name)===normalizeName(result.eventName))));
           const found=a&&b?matches.filter(m=>eligible.some(d=>d.id===m.draw_id&&inferRound(result.roundName,d.bracket_size)===m.round)&&((m.player_a===a.id&&m.player_b===b.id)||(m.player_a===b.id&&m.player_b===a.id))):[];
           if(found.length!==1||(['completed','retired','defaulted','walkover'].includes(result.status)&&!result.winner)){
             await checked(client.from('review_queue').upsert({external_id:`espn-${tour}-${result.id}`,reason:`Unmatched ${result.playerA.name} v ${result.playerB.name} (${result.roundName})`,payload:result.raw},{onConflict:'external_id',ignoreDuplicates:true}));queued++;continue;

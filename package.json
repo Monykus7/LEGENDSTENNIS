@@ -13,9 +13,11 @@
     "icons": "node scripts/generate-icons.mjs",
     "spike:espn": "node scripts/inspect-espn.mjs",
     "test:db": "node scripts/test-database.mjs",
-    "check:functions": "deno check --config supabase/functions/deno.json supabase/functions/admin-action/index.ts supabase/functions/sync-results/index.ts supabase/functions/freshness-watchdog/index.ts supabase/functions/send-push/index.ts"
+    "check:functions": "deno check --config supabase/functions/deno.json supabase/functions/admin-action/index.ts supabase/functions/sync-results/index.ts supabase/functions/freshness-watchdog/index.ts supabase/functions/send-push/index.ts supabase/functions/daily-crosscheck/index.ts"
   },
   "dependencies": {
+    "@fontsource/dm-sans": "^5.3.0",
+    "@fontsource/dm-serif-display": "^5.3.0",
     "@supabase/supabase-js": "^2.49.1",
     "idb-keyval": "^6.2.1",
     "lucide-react": "^0.468.0",

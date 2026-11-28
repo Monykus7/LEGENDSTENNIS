@@ -1,6 +1,6 @@
 import { normalizeName, type SetScore, type Status, type Tour } from '../../../packages/engine/src/index.ts';
 
-export interface FeedMatch { id:string;eventId:string;groupId:string;tour:Tour;roundName:string;playerA:{id:string;name:string;key:string};playerB:{id:string;name:string;key:string};status:Status;winner?:'A'|'B';sets:SetScore[];liveSet?:SetScore;scheduledAt?:string;raw:unknown }
+export interface FeedMatch { id:string;eventId:string;eventName:string;groupId:string;tour:Tour;roundName:string;playerA:{id:string;name:string;key:string};playerB:{id:string;name:string;key:string};status:Status;winner?:'A'|'B';sets:SetScore[];liveSet?:SetScore;scheduledAt?:string;raw:unknown }
 export function parseEspn(payload:any,tour:Tour):FeedMatch[]{
   const output:FeedMatch[]=[];
   for(const event of payload.events??[])for(const group of event.groupings??[]) {
@@ -31,7 +31,7 @@ export function parseEspn(payload:any,tour:Tour):FeedMatch[]{
       }
       // A terminal result without a marked winner is queued rather than guessed.
       const winner=a.winner?'A':b.winner?'B':undefined;
-      output.push({id:String(competition.id),eventId:String(event.id),groupId:String(group.id??group.grouping?.id??''),tour,roundName:competition.round?.displayName??competition.round?.name??'',playerA:{id:String(a.athlete.id??a.id),name:a.athlete.displayName,key:normalizeName(a.athlete.displayName)},playerB:{id:String(b.athlete.id??b.id),name:b.athlete.displayName,key:normalizeName(b.athlete.displayName)},status,winner,sets:status==='walkover'?[]:sets,liveSet,scheduledAt:competition.date,raw:competition});
+      output.push({id:String(competition.id),eventId:String(event.id),eventName:String(event.name??''),groupId:String(group.id??group.grouping?.id??''),tour,roundName:competition.round?.displayName??competition.round?.name??'',playerA:{id:String(a.athlete.id??a.id),name:a.athlete.displayName,key:normalizeName(a.athlete.displayName)},playerB:{id:String(b.athlete.id??b.id),name:b.athlete.displayName,key:normalizeName(b.athlete.displayName)},status,winner,sets:status==='walkover'?[]:sets,liveSet,scheduledAt:competition.date,raw:competition});
     }
   }
   return output;

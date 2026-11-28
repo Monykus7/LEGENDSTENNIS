@@ -40,7 +40,7 @@ create table public.matches (
   source text not null default 'feed' check (source in ('feed','backup','manual')),
   updated_at timestamptz not null default now(), started_at timestamptz, ended_at timestamptz,
   last_feed_change_at timestamptz, stale_flagged_at timestamptz,
-  stale_level int not null default 0, stale_snoozed_until timestamptz, points_posted_at timestamptz,
+  stale_level int not null default 0, backup_step int not null default 0, stale_snoozed_until timestamptz, points_posted_at timestamptz,
   unique (draw_id,round,match_no), check (player_a is null or player_b is null or player_a<>player_b)
 );
 create index matches_draw_round on public.matches(draw_id,round);

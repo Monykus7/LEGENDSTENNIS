@@ -11,7 +11,7 @@ begin
   for item in select value from jsonb_array_elements(p_entries) loop
     pid:=null;
     if upper(item->>'name')<>'BYE' then
-      normal_name:=lower(regexp_replace(translate(item->>'name','áàâäãåéèêëíìîïóòôöõúùûüýÿñçšžřčďěňťůąęłńśźż','aaaaaaeeeeiiiiooooouuuuyyncszrcdentuaelnszz'),'[^a-zA-Z0-9 ]','','g'));
+      normal_name:=coalesce(item->>'nameKey',lower(regexp_replace(translate(item->>'name','áàâäãåéèêëíìîïóòôöõúùûüýÿñçšžřčďěňťůąęłńśźż','aaaaaaeeeeiiiiooooouuuuyyncszrcdentuaelnszz'),'[^a-zA-Z0-9 ]','','g')));
       insert into public.players(full_name,name_key,country,tour) values(item->>'name',normal_name,item->>'country',p_tour)
         on conflict(tour,name_key) do update set country=excluded.country returning id into pid;
     end if;
