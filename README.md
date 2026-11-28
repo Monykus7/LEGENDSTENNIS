@@ -30,7 +30,7 @@ There are no payments, ads, paid tiers, or money flows.
 ## Connect a real game
 
 1. Create a Supabase project. Copy `.env.example` to `.env.local` and fill in **only** its URL and public anon/publishable-compatible key. Never place the service-role key in a `VITE_` variable.
-2. Apply the three files in `supabase/migrations/` in filename order using `supabase db push`, or the SQL editor. They create the schema, policies, jobs, and Realtime publication.
+2. Apply the five files in `supabase/migrations/` in filename order using `supabase db push`, or the SQL editor. They create the schema, policies, jobs, and Realtime publication.
 3. In Supabase Auth, enable email/password. For a private friends' game, disable email confirmation as chosen in the build plan, or configure custom SMTP. Add the deployed app origin and localhost to permitted Auth URLs. The local CLI settings live in `supabase/config.toml`.
 4. Sign up. In the SQL editor, promote only your account:
 
@@ -48,6 +48,7 @@ There are no payments, ads, paid tiers, or money flows.
    supabase functions deploy send-push
    supabase functions deploy admin-action
    supabase functions deploy daily-crosscheck
+   supabase functions deploy kalshi-odds
    ```
 
    The jobs authenticate against `JOB_SECRET`; `admin-action` verifies the user's JWT and admin profile. JWT gateway checks are disabled intentionally because job secrets are not user JWTs; each function performs its own authorization.
@@ -55,19 +56,21 @@ There are no payments, ads, paid tiers, or money flows.
 8. Create your tournament in Admin, select it in the tournament switcher, and import its draw. CSV columns: `position,name,country,seed,entry_type`; include BYE rows to fill the bracket. Enter the first match's local date/time before publishing. Wikipedia import uses named bracket positions and credits contributors under CC BY-SA. Review every imported draw before publishing.
 9. Publish round deadlines from Admin → Match results when order of play is available. Each deadline is one minute before that draw's first match. Publishing an early deadline opens picks with delay placeholders. Locked deadlines never reopen.
 
-## Deploy to Cloudflare Pages
+## Deploy to Cloudflare (Workers)
 
-Connect the supplied GitHub repository to Cloudflare Pages:
+The app is deployed as a Cloudflare Worker that serves the built PWA as static assets. `wrangler.jsonc` in the repository root configures it (Worker name `legendstennis`, assets from `dist/`, single-page-app fallback), and `.node-version` pins Node 24.
 
-- Framework: Vite
-- Root directory: repository root
-- Build command: `npm run build`
-- Output directory: `dist`
-- Node version: `24`
+Connect the GitHub repository under **Workers & Pages → Create → Import a repository**, then in the Worker's **Settings → Build**:
+
 - Production branch: `codex/tennis-legends` (or a branch you merge it into)
-- Environment variables: the three public `VITE_` variables from `.env.example`.
+- Build command: `npm run build`
+- Deploy command: `npx wrangler deploy --config wrangler.jsonc` (the explicit `--config` stops Wrangler from generating its own settings)
+- Root directory: repository root
+- Build variables: the three public `VITE_` variables from `.env.example` (leave them out to deploy the demo)
 
-The committed `_redirects` file handles app navigation. Pages provides HTTPS, which is required for installation and push. Add the resulting origin to Supabase Auth and the Edge Function `APP_ORIGIN` secret. A real iPhone must open the HTTPS site in Safari, add it to the Home Screen, launch that icon, then enable notifications from Settings.
+Every push to the production branch builds and deploys automatically. To diagnose a failed build, open the Worker → **Deployments → View build history**, or click Cloudflare's check next to the commit on GitHub. Re-running an old failed build rebuilds that old commit, not the latest one.
+
+Cloudflare provides HTTPS, which is required for installation and push. Add the resulting `*.workers.dev` (or custom) origin to Supabase Auth and the Edge Function `APP_ORIGIN` secret. A real iPhone must open the HTTPS site in Safari, add it to the Home Screen, launch that icon, then enable notifications from Settings.
 
 The optional Worker in `workers/keepalive/` uses public Supabase credentials supplied through Wrangler secrets. Deploy it with `npx wrangler deploy` from that directory. The optional weekly backup workflow runs only for a **private** GitHub repository and requires the `SUPABASE_DB_URL` repository secret. Database dumps contain personal data; do not enable public artifact backups.
 
