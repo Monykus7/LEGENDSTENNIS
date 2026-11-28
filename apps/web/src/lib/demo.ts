@@ -3,7 +3,9 @@ import { advance, generateBracket, LEGENDS, pickCodes, tourForCode, halfForCode,
 export interface Profile { userId: string; displayName: string; isAdmin: boolean; timezone: string }
 export interface Lobby { id: string; name: string; owner: string; inviteCode: string; description: string; color: string }
 export interface Membership { lobbyId: string; userId: string }
-export interface GameData { tournaments: Tournament[]; draws: Draw[]; players: Player[]; matches: Match[]; windows: PickWindow[]; picks: Pick[]; lobbies: Lobby[]; memberships: Membership[]; profiles: Profile[]; publicScores?:{userId:string;tournamentId:string;round:number;points:number;wins:number}[] }
+export interface GameData { tournaments: Tournament[]; draws: Draw[]; players: Player[]; matches: Match[]; windows: PickWindow[]; picks: Pick[]; lobbies: Lobby[]; memberships: Membership[]; profiles: Profile[]; publicScores?:{userId:string;tournamentId:string;round:number;points:number;wins:number;netGames?:number}[]; pastResults?:PastResult[] }
+/** Final totals for a finished tournament (used for Past Winners). The demo ships sample ones; real ones are computed from completed tournaments. */
+export interface PastResult { tournamentId:string; name:string; level:'SLAM'|'1000'|'500'; season:number; endsOn:string; city:string; sample?:boolean; results:{userId:string;points:number;netGames:number}[] }
 export const DEMO_NOW = Date.parse('2027-01-21T09:00:00Z');
 const men = [
   ['Jannik Sinner','ITA'],['Novak Djokovic','SRB'],['Taylor Fritz','USA'],['Jack Draper','GBR'],['Casper Ruud','NOR'],['Andrey Rublev','RUS'],['Tommy Paul','USA'],['Lorenzo Musetti','ITA'],['Ben Shelton','USA'],['Alex de Minaur','AUS'],['Frances Tiafoe','USA'],['Karen Khachanov','RUS'],['Arthur Fils','FRA'],['Sebastian Korda','USA'],['Ugo Humbert','FRA'],['Jakub Menšík','CZE'],
@@ -42,7 +44,7 @@ export function createDemo(): GameData {
         }
       }
       bracket = bracket.map(m=>m.round === currentRound ? { ...m, status:'scheduled', scheduledAt:new Date(DEMO_NOW + (tour === 'ATP' ? 7 : 9)*3_600_000 + (m.matchNo-1)*15*60_000).toISOString(), court:m.matchNo%2 ? 'Rod Laver Arena' : 'Margaret Court Arena' } : m);
-      // A deliberately delayed R2 feeder exercises placeholder/conditional selection.
+      // A deliberately delayed R2 feeder exercises "Winner of X v Y" selection.
       if (size === 128 && tour === 'ATP') {
         bracket = bracket.map(m=>m.round === 2 && m.matchNo === 13 ? { ...m, status:'suspended', winner:undefined, sets:[{a:6,b:4},{a:3,b:6}], liveSet:{a:2,b:1} } : m.round === 3 && m.matchNo === 7 ? { ...m, playerA:null } : m);
       }
@@ -66,5 +68,14 @@ export function createDemo(): GameData {
     { id:'legends-lounge', name:'The Legends Lounge', owner:'demo-you', inviteCode:'LEGENDS27', description:'Good friends. Great tennis. A little friendly rivalry.', color:'green' },
     { id:'baseline-bandits', name:'Baseline Bandits', owner:'demo-1', inviteCode:'BASELINE', description:'For the ones who never miss a Grand Slam.', color:'clay' },
   ];
-  return { tournaments, draws, players, matches, windows, picks, profiles, lobbies, memberships:lobbies.flatMap((l,i)=>profiles.slice(0,i===0 ? 8 : 5).map(p=>({ lobbyId:l.id, userId:p.userId }))) };
+  const pastEvents:[string,string,'SLAM'|'1000'|'500',string,string][] = [
+    ['paris-2026','Paris Masters','1000','2026-11-08','Paris, France'],
+    ['wuhan-2026','Wuhan Open','1000','2026-10-12','Wuhan, China'],
+    ['shanghai-2026','Shanghai Masters','1000','2026-10-12','Shanghai, China'],
+    ['tokyo-2026','Japan Open','500','2026-09-29','Tokyo, Japan'],
+    ['uso-2026','US Open','SLAM','2026-09-13','New York, United States'],
+  ];
+  const pastResults:PastResult[] = pastEvents.map(([id,name,level,endsOn,city],e)=>({ tournamentId:id, name, level, season:2026, endsOn, city, sample:true,
+    results:profiles.map((p,i)=>{ const base=(level==='SLAM'?240:level==='1000'?170:110); const points=base-((i*37+e*53)%97); return { userId:p.userId, points, netGames:Math.round(points*0.42) }; }) }));
+  return { pastResults, tournaments, draws, players, matches, windows, picks, profiles, lobbies, memberships:lobbies.flatMap((l,i)=>profiles.slice(0,i===0 ? 8 : 5).map(p=>({ lobbyId:l.id, userId:p.userId }))) };
 }

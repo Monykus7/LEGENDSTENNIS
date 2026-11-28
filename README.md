@@ -17,7 +17,7 @@ Open the printed local URL. With no credentials, the app starts in **demo mode**
 
 - Tournament dashboard, tournament switching, round tabs, searchable autosaving selections, full draw navigation, match scorecards, and per-player fantasy point breakdowns.
 - Combined, ATP-only, and WTA-only tournaments; two/one picks in finals. Search ignores accents.
-- Delayed winner placeholders and conditional player selections. Byes are excluded from their round's selection pool.
+- Delayed-match "Winner of X v Y" picks that resolve automatically to whoever wins. Byes are excluded from their round's selection pool.
 - Private lobbies, invite codes/links, round/tournament/season standings, shared ranks, locked-round pick reveal, and global aggregate standings.
 - Email/password sign-in with Supabase; profile editing; account-scoped IndexedDB network queues with focus/reconnect replay. The server rejects anything arriving after the deadline. Pending/failed saves are explicitly identified.
 - Admin tournament creation, CSV/file/Wikipedia draw import with validation and preview, first-match scheduling, manual score entry, score recomputation, deadline overrides, permanent round locking, and feed health/review display.

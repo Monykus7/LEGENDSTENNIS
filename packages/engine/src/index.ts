@@ -111,9 +111,8 @@ export function pickablePool(draw: Draw, round: number, half: Half, matches: Mat
     .flatMap(m => (['A', 'B'] as Side[]).flatMap(side => {
       const candidate = resolveSide(m, side, matches, players);
       if (!candidate || (candidate.pendingFrom && !early)) return [];
-      const conditions: Candidate[] = candidate.pendingFrom && early ? [candidate.pendingFrom.playerA, candidate.pendingFrom.playerB]
-        .flatMap(id => { const player = players.find(p => p.id === id); return player ? [{ match: m, side, player, conditional: true, label: `${player.name} (if they get through)` }] : []; }) : [];
-      return [candidate, ...conditions];
+      // An unfinished match is offered only as "Winner of X v Y"; whoever wins is picked automatically.
+      return [candidate];
     }));
 }
 export function lockTime(window: PickWindow, matches: Match[]): number | null {
@@ -223,3 +222,4 @@ export function generateBracket(draw: Draw, entries: { position: number; playerI
   for (const match of matches.filter(m => m.status === 'bye')) matches = advance(match, matches);
   return matches;
 }
+export * from './odds';

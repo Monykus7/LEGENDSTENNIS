@@ -95,7 +95,7 @@ export async function loadRemote() {
     windows:ws.map((w:any)=>({drawId:w.draw_id,round:w.round,opensAt:w.opens_at,locksAt:w.locks_at,locksAtOverride:w.locks_at_override,openedEarly:w.opened_early,locked:w.locked})),
     picks:picks.map(mapPick),lobbies:ls.map((l:any)=>({id:l.id,name:l.name,owner:l.owner,inviteCode:l.invite_code,description:l.description??'',color:l.color??'green'})),
     memberships:members.map((m:any)=>({lobbyId:m.lobby_id,userId:m.user_id})),profiles:profiles.map((p:any)=>({userId:p.user_id,displayName:p.display_name,isAdmin:p.is_admin,timezone:p.timezone})),
-    publicScores:(publicResult.data??[]).map((s:any)=>({userId:s.user_id,tournamentId:s.tournament_id,round:s.round,points:Number(s.points),wins:Number(s.wins)})),
+    publicScores:(publicResult.data??[]).map((s:any)=>({userId:s.user_id,tournamentId:s.tournament_id,round:s.round,points:Number(s.points),wins:Number(s.wins),netGames:Number(s.net_games??0)})),
   };
   // Overlay only unsent picks; the queue is isolated to the signed-in account.
   const queued:Pick[]=state.profile?await get(queueKey(state.profile.userId))??[]:[];
@@ -127,18 +127,29 @@ export async function joinLobby(code:string){
   else {const lobby=state.data.lobbies.find(l=>l.inviteCode===code.trim().toUpperCase());if(!lobby)throw new Error('Invite code not found. In demo mode, try BASELINE.');if(!state.data.memberships.some(m=>m.lobbyId===lobby.id&&m.userId===state.profile!.userId))emit({data:{...state.data,memberships:[...state.data.memberships,{lobbyId:lobby.id,userId:state.profile.userId}]}});emit({lobbyId:lobby.id});}
   notify('You’re in. Welcome to the lobby!');
 }
-export function standings(scope:'round'|'tournament'|'season',lobbyId?:string){
-  const {data,tournamentId,round}=state;
+export function standings(scope:'round'|'tournament'|'season',lobbyId?:string,forTournament?:string){
+  const {data,round}=state;const tournamentId=forTournament??state.tournamentId;
   const ids=lobbyId?data.memberships.filter(m=>m.lobbyId===lobbyId).map(m=>m.userId):data.profiles.map(p=>p.userId);
   const rows=data.profiles.filter(p=>ids.includes(p.userId)).map(profile=>{
     const picks=data.picks.filter(p=>p.userId===profile.userId&&(scope==='season'||p.tournamentId===tournamentId)&&(scope!=='round'||p.round===round));
     const aggregates=data.publicScores?.filter(s=>s.userId===profile.userId&&(scope==='season'||s.tournamentId===tournamentId)&&(scope!=='round'||s.round===round));
     const points=aggregates?aggregates.reduce((n,s)=>n+s.points,0):picks.reduce((sum,p)=>sum+(scorePick(p,data.matches,data.tournaments.find(t=>t.id===p.tournamentId)?.scoringConfig)?.total??0),0);
     const wins=aggregates?aggregates.reduce((n,s)=>n+s.wins,0):picks.filter(p=>{const m=data.matches.find(m=>m.id===p.matchId);return m?.winner&&(m.winner==='A'?m.playerA:m.playerB)===p.playerId;}).length;
+    const netGames=aggregates?aggregates.reduce((n,s)=>n+(s.netGames??0),0):picks.reduce((sum,p)=>sum+(scorePick(p,data.matches,data.tournaments.find(t=>t.id===p.tournamentId)?.scoringConfig)?.gamePoints??0),0);
     const recent=aggregates?aggregates.filter(s=>s.round===Math.max(0,...aggregates.map(s=>s.round))).reduce((n,s)=>n+s.points,0):picks.filter(p=>p.round===Math.max(0,...picks.map(p=>p.round))).reduce((s,p)=>s+(scorePick(p,data.matches)?.total??0),0);
-    return{...profile,points,wins,recent,rank:0};
+    return{...profile,points,wins,netGames,recent,rank:0};
   }).sort((a,b)=>b.points-a.points||b.wins-a.wins||b.recent-a.recent);
   rows.forEach((r,i)=>{r.rank=i&&r.points===rows[i-1].points&&r.wins===rows[i-1].wins&&r.recent===rows[i-1].recent?rows[i-1].rank:i+1;});return rows;
+}
+/** Top 3 (ties included) for every finished tournament, newest first, for a lobby or globally. */
+export function pastWinners(lobbyId?:string){
+  const {data}=state;
+  const ids=lobbyId?data.memberships.filter(m=>m.lobbyId===lobbyId).map(m=>m.userId):data.profiles.map(p=>p.userId);
+  const nameOf=(id:string)=>data.profiles.find(p=>p.userId===id)?.displayName??'Former member';
+  const rank=(rows:{userId:string;points:number;netGames:number}[])=>{const sorted=[...rows].sort((a,b)=>b.points-a.points||b.netGames-a.netGames);const out:{userId:string;displayName:string;points:number;netGames:number;rank:number}[]=[];sorted.forEach((r,i)=>out.push({...r,displayName:nameOf(r.userId),rank:i&&r.points===sorted[i-1].points&&r.netGames===sorted[i-1].netGames?out[i-1].rank:i+1}));return out.filter(r=>r.rank<=3);};
+  const live=data.tournaments.filter(t=>t.status==='complete').map(t=>({tournamentId:t.id,name:t.name,level:t.level,season:t.season,endsOn:t.endsOn,city:t.city,sample:false,podium:standings('tournament',lobbyId,t.id).filter(r=>r.rank<=3).map(r=>({userId:r.userId,displayName:r.displayName,points:r.points,netGames:r.netGames,rank:r.rank}))}));
+  const stored=(data.pastResults??[]).filter(p=>!live.some(l=>l.tournamentId===p.tournamentId)).map(p=>({tournamentId:p.tournamentId,name:p.name,level:p.level,season:p.season,endsOn:p.endsOn,city:p.city,sample:!!p.sample,podium:rank(p.results.filter(r=>ids.includes(r.userId)))}));
+  return [...live,...stored].filter(e=>e.podium.length).sort((a,b)=>b.endsOn.localeCompare(a.endsOn));
 }
 export async function updateMatch(match:Match){
   if(!state.profile?.isAdmin)throw new Error('Admin access required.');

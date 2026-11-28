@@ -32,3 +32,5 @@ verify_jwt = false
 verify_jwt = false
 [functions.daily-crosscheck]
 verify_jwt = false
+[functions.kalshi-odds]
+verify_jwt = false

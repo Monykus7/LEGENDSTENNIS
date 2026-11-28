@@ -22,4 +22,6 @@ export default defineConfig({
     },
   })],
   build: { outDir: '../../dist', emptyOutDir: true },
+  // Dev only: relay Kalshi's public market data (its API blocks direct browser calls). Production uses the kalshi-odds Edge Function.
+  server: { proxy: { '/kalshi-api': { target: 'https://api.elections.kalshi.com', changeOrigin: true, rewrite: (p) => p.replace(/^\/kalshi-api/, '/trade-api/v2') } } },
 });

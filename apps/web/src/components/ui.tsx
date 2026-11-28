@@ -7,7 +7,9 @@ import { lockTime, windowState } from '../../../../packages/engine/src';
 export function TennisBall({size=24,className=''}:{size?:number;className?:string}){return <svg width={size} height={size} viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true"><circle cx="20" cy="20" r="18" fill="currentColor"/><path d="M5 10c17 5 17 15 8 26M29 4c-8 11-7 21 8 25" stroke="var(--ball-seam, #163c2b)" strokeWidth="1.7"/></svg>;}
 export const initials=(name:string)=>name.split(' ').filter(Boolean).map(n=>n[0]).slice(0,2).join('');
 const countryCodes:Record<string,string>={ITA:'IT',ESP:'ES',SRB:'RS',USA:'US',GBR:'GB',NOR:'NO',RUS:'RU',AUS:'AU',FRA:'FR',CZE:'CZ',GER:'DE',DEN:'DK',GRE:'GR',CAN:'CA',POL:'PL',ARG:'AR',BUL:'BG',BRA:'BR',BLR:'BY',KAZ:'KZ',CHN:'CN',UKR:'UA',CRO:'HR',TUN:'TN',LAT:'LV',JPN:'JP',SUI:'CH'};
-export function Flag({country}:{country:string}){const code=countryCodes[country];return <span className="flag" title={country} aria-label={country}>{code?[...code].map(c=>String.fromCodePoint(127397+c.charCodeAt(0))).join(''):'◉'}</span>;}
+// Windows has no flag emoji: it draws the two letters instead ("RS" for Serbia), which reads like a wrong country. Show no emoji there; the 3-letter code beside it carries the country.
+const noFlagEmoji=typeof navigator!=='undefined'&&/Windows/i.test(navigator.userAgent);
+export function Flag({country,codeShown=false}:{country:string;codeShown?:boolean}){const code=countryCodes[country];if(noFlagEmoji||!code)return codeShown?null:<span className="flag-code" title={country}>{country}</span>;return <span className="flag" title={country} aria-label={country}>{[...code].map(c=>String.fromCodePoint(127397+c.charCodeAt(0))).join('')}</span>;}
 export function Avatar({name,small=false,color=0}:{name:string;small?:boolean;color?:number}){return <span className={`avatar color-${color%5}${small?' small':''}`} aria-hidden="true">{initials(name)}</span>;}
 export function Modal({title,subtitle,children,onClose,wide=false}:{title:string;subtitle?:string;children:ReactNode;onClose:()=>void;wide?:boolean}){
   const ref=useRef<HTMLDivElement>(null);const closeRef=useRef(onClose);closeRef.current=onClose;
