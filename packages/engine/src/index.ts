@@ -222,4 +222,4 @@ export function generateBracket(draw: Draw, entries: { position: number; playerI
   for (const match of matches.filter(m => m.status === 'bye')) matches = advance(match, matches);
   return matches;
 }
-export * from './odds';
+export * from './odds.ts';
