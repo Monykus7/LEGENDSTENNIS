@@ -79,7 +79,7 @@ const mapPick = (p:any):Pick=>({id:p.id,userId:p.user_id,tournamentId:p.tourname
 export async function loadRemote() {
   if (!supabase || state.demo) return;
   const tables=['tournaments','draws','players','matches','pick_windows','picks','lobbies','lobby_members','profiles'];
-  const results=await Promise.all(tables.map(table=>supabase.from(table).select('*')));
+  const results=await Promise.all(tables.map(table=>supabase!.from(table).select('*')));
   const failed=results.find(r=>r.error);
   if(failed?.error){emit({loading:false,error:failed.error.message},false);return;}
   const [ts,ds,ps,ms,ws,picks,ls,members,profiles]=results.map(r=>r.data??[]);
