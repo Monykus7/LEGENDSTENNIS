@@ -9,7 +9,7 @@ describe('reference scoring examples', () => {
   ] as const)('%s winner %s picked %s = %i', (score, winner, side, points) => {
     expect(scorePlayer({ winner, outcome: 'COMPLETED', completedSets: parseScore(score) }, side).total).toBe(points);
   });
-  it.each([['6-3', 'A', 9], ['3-6', 'A', 0], ['2-6', 'A', 0]] as const)('retirement %s = %i', (score, side, points) => {
+  it.each([['6-3', 'A', 9], ['3-6', 'A', 0], ['2-6', 'A', 0]] as const)('retirement %s, picked %s = %i points', (score, side, points) => {
     expect(scorePlayer({ winner: 'A', outcome: 'RETIRED', completedSets: parseScore(score) }, side).total).toBe(points);
   });
   it('walkovers give no points to either player', () => {
@@ -53,7 +53,10 @@ describe('delay, advancement and autopick rules', () => {
   it('uses placeholders only in early windows and resolves them', () => {
     const matches = bracket();
     expect(pickablePool(draw, 2, 'FINAL', matches, players)).toHaveLength(0);
-    expect(pickablePool(draw, 2, 'FINAL', matches, players, true)).toHaveLength(6);
+    // Delay picks are "Winner of X v Y" only: one placeholder per unfinished side, no individual-player options.
+    const early = pickablePool(draw, 2, 'FINAL', matches, players, true);
+    expect(early).toHaveLength(2);
+    expect(early.every(c => c.pendingFrom && !c.player && c.label.startsWith('Winner of'))).toBe(true);
     const auto = autopick([pick], 'MF', [matches[2]], matches)!;
     expect(auto).toMatchObject({ playerId:null, pendingFromMatchId:'d-r1-m1' });
     matches[0] = { ...matches[0], status:'walkover', winner:'A' };

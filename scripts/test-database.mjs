@@ -43,6 +43,7 @@ await db.query("update matches set scheduled_at=now()+interval '1 hour' where dr
 await db.query('select maintain_windows()');
 assert.equal((await db.query('select opened_early from pick_windows where draw_id=$1 and round=2',[draw])).rows[0].opened_early,true);
 await db.exec(`set request.jwt.claim.sub='${U1}';set role authenticated;`);
+await assert.rejects(()=>db.query(`insert into picks(user_id,tournament_id,draw_id,round,pick_code,match_id,side,player_id) values($1,$2,$3,2,'MF',$4,'B',$5)`,[U1,t,draw,matches[2].id,matches[1].player_a]));console.log('PASS unfinished matches only accept a "Winner of" pick');
 await db.query(`insert into picks(user_id,tournament_id,draw_id,round,pick_code,match_id,side,pending_from_match_id) values($1,$2,$3,2,'MF',$4,'B',$5)`,[U1,t,draw,matches[2].id,matches[1].id]);
 await db.exec('reset role');
 await db.query("select apply_result($1,'completed','B','[{\"a\":3,\"b\":6},{\"a\":2,\"b\":6}]','manual')",[matches[1].id]);
