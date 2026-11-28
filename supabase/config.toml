@@ -1,0 +1,32 @@
+project_id = "tennis-legends"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 10000
+
+[db]
+port = 54322
+major_version = 17
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://127.0.0.1:5173"]
+enable_signup = true
+minimum_password_length = 8
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+
+[functions.sync-results]
+verify_jwt = false
+[functions.freshness-watchdog]
+verify_jwt = false
+[functions.send-push]
+verify_jwt = false
+[functions.admin-action]
+verify_jwt = false
