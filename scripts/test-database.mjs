@@ -39,4 +39,18 @@ assert.equal(Number((await db.query('select points from pick_scores')).rows[0].p
 await db.query("select apply_result($1,'completed','B','[{\"a\":3,\"b\":6},{\"a\":2,\"b\":6}]','feed')",[matches[0].id]);assert.equal((await db.query('select winner from matches where id=$1',[matches[0].id])).rows[0].winner,'A');console.log('PASS feed cannot overwrite a manual result');
 await assert.rejects(()=>db.query('update pick_windows set locked=false where draw_id=$1 and round=1',[draw]));console.log('PASS permanent round lock');
 await db.query('select maintain_windows()');console.log('PASS window maintenance job');
+await db.query("update matches set scheduled_at=now()+interval '1 hour' where draw_id=$1 and round=2",[draw]);
+await db.query('select maintain_windows()');
+assert.equal((await db.query('select opened_early from pick_windows where draw_id=$1 and round=2',[draw])).rows[0].opened_early,true);
+await db.exec(`set request.jwt.claim.sub='${U1}';set role authenticated;`);
+await db.query(`insert into picks(user_id,tournament_id,draw_id,round,pick_code,match_id,side,pending_from_match_id) values($1,$2,$3,2,'MF',$4,'B',$5)`,[U1,t,draw,matches[2].id,matches[1].id]);
+await db.exec('reset role');
+await db.query("select apply_result($1,'completed','B','[{\"a\":3,\"b\":6},{\"a\":2,\"b\":6}]','manual')",[matches[1].id]);
+const resolved=(await db.query('select * from picks where user_id=$1',[U1])).rows[0];assert.equal(resolved.player_id,matches[1].player_b);assert.equal(resolved.pending_from_match_id,null);console.log('PASS delayed placeholders resolve to the real winner');
+await db.exec(`set request.jwt.claim.sub='${U1}';set role authenticated;`);await db.query('select admin_lock_round($1,2)',[draw]);await db.exec('reset role');
+const auto=(await db.query('select * from picks where user_id=$1 and round=2',[U2])).rows[0];assert.equal(auto.is_auto,true);assert.equal(auto.player_id,matches[0].player_a);console.log('PASS final autopick follows the surviving prior pick');
+const byeEntries=Array.from({length:128},(_,i)=>({position:i+1,name:i%4===1?'BYE':`Draw Player ${i+1}`,country:'USA',...(i%4===0?{seed:i/4+1}:{})}));
+const[{id:byeEvent}]=(await db.query("insert into tournaments(name,season,level,format,starts_on,ends_on,timezone) values('Bye Test',2027,'1000','ATP_ONLY','2027-02-01','2027-02-10','UTC') returning id")).rows;
+const[{id:byeDraw}]=(await db.query("select publish_draw($1,'ATP',3,$2::jsonb,now()+interval '1 hour') as id",[byeEvent,JSON.stringify(byeEntries)])).rows;
+assert.equal(Number((await db.query("select count(*) from matches where draw_id=$1 and round=1 and status='bye'",[byeDraw])).rows[0].count),32);console.log('PASS 96-player import creates and advances 32 byes');
 await db.close();console.log('Database checks passed.');

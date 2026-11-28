@@ -33,14 +33,15 @@ Deno.serve(async(req)=>{
     if(body.action==='recompute'){await checked(client.rpc('recompute_scores'));return json({ok:true});}
     if(body.action==='window'){
       const date=new Date(body.locksAt);if(!Number.isFinite(date.getTime())||date.getTime()<=Date.now())throw new Error('Choose a future lock deadline');
-      await checked(client.from('pick_windows').update({locks_at_override:date.toISOString()}).eq('draw_id',body.drawId).eq('round',body.round).eq('locked',false));return json({ok:true});
+      await checked(client.from('pick_windows').update({locks_at_override:date.toISOString(),order_published_at:new Date().toISOString()}).eq('draw_id',body.drawId).eq('round',body.round).eq('locked',false));await checked(client.rpc('maintain_windows'));return json({ok:true});
     }
     if(body.action==='import-draw'){
       const entries=body.entries as DrawEntry[];if(!Array.isArray(entries))throw new Error('Expected draw entries');
       const errors=validateDraw(entries);if(errors.length)throw new Error(errors.join(' '));
       if(!['ATP','WTA'].includes(body.tour)||![3,5].includes(body.bestOf))throw new Error('Invalid tour or match format');
       // The RPC publishes the complete bracket and windows in one transaction.
-      const id=await checked(client.rpc('publish_draw',{p_tournament:body.tournamentId,p_tour:body.tour,p_best_of:body.bestOf,p_entries:entries,p_first_match:body.firstMatchAt??null}));
+      const first=new Date(body.firstMatchAt);if(!Number.isFinite(first.getTime())||first.getTime()<=Date.now())throw new Error('A future first-match time is required.');
+      const id=await checked(client.rpc('publish_draw',{p_tournament:body.tournamentId,p_tour:body.tour,p_best_of:body.bestOf,p_entries:entries.map(e=>({...e,nameKey:normalizeName(e.name)})),p_first_match:first.toISOString()}));
       return json({ok:true,drawId:id});
     }
     return json({error:'Unknown admin action'},400);

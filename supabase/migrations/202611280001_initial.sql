@@ -158,6 +158,9 @@ create function public.guard_window() returns trigger language plpgsql set searc
 begin
   if old.locked and not new.locked then raise exception 'A locked round can never reopen'; end if;
   if old.locked and (new.locks_at is distinct from old.locks_at or new.locks_at_override is distinct from old.locks_at_override) then raise exception 'A locked deadline cannot be changed'; end if;
+  if not old.locked and clock_timestamp()>=coalesce(old.locks_at_override,old.locks_at) then
+    new.locked:=true;new.locks_at:=old.locks_at;new.locks_at_override:=old.locks_at_override;
+  end if;
   if new.opens_at is not null and coalesce(new.locks_at_override,new.locks_at)<=now() then new.locked:=true; end if;
   return new;
 end $$;
@@ -169,9 +172,10 @@ begin
   -- Only internal owner/service jobs may resolve placeholders or create autopicks after lock.
   if current_user in ('postgres','service_role','supabase_admin') then return new; end if;
   if tg_op='UPDATE' and (old.user_id<>new.user_id or old.draw_id<>new.draw_id or old.round<>new.round or old.pick_code<>new.pick_code or old.is_auto<>new.is_auto) then raise exception 'Pick identity is immutable'; end if;
-  select * into w from public.pick_windows where draw_id=new.draw_id and round=new.round for update;
-  if not found or w.opens_at is null or now()<w.opens_at then raise exception 'This round is not open'; end if;
-  if w.locked or coalesce(w.locks_at_override,w.locks_at) is null or now()>=coalesce(w.locks_at_override,w.locks_at) then raise exception 'This round is locked or has no confirmed deadline'; end if;
+  perform pg_advisory_xact_lock(hashtext(new.draw_id::text),new.round);
+  select * into w from public.pick_windows where draw_id=new.draw_id and round=new.round;
+  if not found or w.opens_at is null or clock_timestamp()<w.opens_at then raise exception 'This round is not open'; end if;
+  if w.locked or coalesce(w.locks_at_override,w.locks_at) is null or clock_timestamp()>=coalesce(w.locks_at_override,w.locks_at) then raise exception 'This round is locked or has no confirmed deadline'; end if;
   select * into m from public.matches where id=new.match_id;
   select * into d from public.draws where id=new.draw_id;
   if m.draw_id<>new.draw_id or m.round<>new.round or d.tournament_id<>new.tournament_id then raise exception 'Pick does not match this draw and round'; end if;

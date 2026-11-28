@@ -1,0 +1,26 @@
+name: Private database backup
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 8 * * 0'
+jobs:
+  backup:
+    if: github.event.repository.private
+    runs-on: ubuntu-latest
+    steps:
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Check backup configuration
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: test -n "$DB_URL"
+      - name: Dump database
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: supabase db dump --db-url "$DB_URL" --data-only --use-copy -f backup.sql
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tennis-legends-database-backup
+          path: backup.sql
+          retention-days: 14

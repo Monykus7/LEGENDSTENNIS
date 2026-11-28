@@ -3,7 +3,7 @@ import { advance, generateBracket, LEGENDS, pickCodes, tourForCode, halfForCode,
 export interface Profile { userId: string; displayName: string; isAdmin: boolean; timezone: string }
 export interface Lobby { id: string; name: string; owner: string; inviteCode: string; description: string; color: string }
 export interface Membership { lobbyId: string; userId: string }
-export interface GameData { tournaments: Tournament[]; draws: Draw[]; players: Player[]; matches: Match[]; windows: PickWindow[]; picks: Pick[]; lobbies: Lobby[]; memberships: Membership[]; profiles: Profile[] }
+export interface GameData { tournaments: Tournament[]; draws: Draw[]; players: Player[]; matches: Match[]; windows: PickWindow[]; picks: Pick[]; lobbies: Lobby[]; memberships: Membership[]; profiles: Profile[]; publicScores?:{userId:string;tournamentId:string;round:number;points:number;wins:number}[] }
 export const DEMO_NOW = Date.parse('2027-01-21T09:00:00Z');
 const men = [
   ['Jannik Sinner','ITA'],['Novak Djokovic','SRB'],['Taylor Fritz','USA'],['Jack Draper','GBR'],['Casper Ruud','NOR'],['Andrey Rublev','RUS'],['Tommy Paul','USA'],['Lorenzo Musetti','ITA'],['Ben Shelton','USA'],['Alex de Minaur','AUS'],['Frances Tiafoe','USA'],['Karen Khachanov','RUS'],['Arthur Fils','FRA'],['Sebastian Korda','USA'],['Ugo Humbert','FRA'],['Jakub Menšík','CZE'],

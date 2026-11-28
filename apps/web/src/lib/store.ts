@@ -59,7 +59,8 @@ export async function flushQueue() {
   const userId=state.profile.userId;
   try {
     let queue: Pick[] = await get(queueKey(userId)) ?? [];
-    for (const p of queue) {
+    while (queue.length) {
+      const p=queue[0];
       if (state.profile?.userId !== userId || state.demo) break;
       const key=`${p.drawId}-${p.round}-${p.code}`;
       const { error } = await supabase.from('picks').upsert(pickPayload(p),{onConflict:'user_id,draw_id,round,pick_code'});
@@ -71,7 +72,8 @@ export async function flushQueue() {
       } else emit({saveStates:{...state.saveStates,[key]:'saved'}},false);
       // Reload before removal: a newer tap must never be removed by an older response.
       queue = await get(queueKey(userId)) ?? [];
-      await set(queueKey(userId),queue.filter(x=>!(x.id===p.id&&x.updatedAt===p.updatedAt)));
+      queue=queue.filter(x=>!(x.id===p.id&&x.updatedAt===p.updatedAt));
+      await set(queueKey(userId),queue);
     }
   } finally { flushing=false; }
 }
@@ -83,6 +85,8 @@ export async function loadRemote() {
   const failed=results.find(r=>r.error);
   if(failed?.error){emit({loading:false,error:failed.error.message},false);return;}
   const [ts,ds,ps,ms,ws,picks,ls,members,profiles]=results.map(r=>r.data??[]);
+  const publicResult=await supabase.rpc('public_scores');
+  if(publicResult.error){emit({loading:false,error:publicResult.error.message},false);return;}
   const data:GameData={
     tournaments:ts.map((t:any)=>({id:t.id,name:t.name,season:t.season,level:t.level,format:t.format,startsOn:t.starts_on,endsOn:t.ends_on,timezone:t.timezone,status:t.status,city:t.city??'',surface:t.surface??'Hard court',scoringConfig:t.scoring_config})),
     draws:ds.map((d:any)=>({id:d.id,tournamentId:d.tournament_id,tour:d.tour,drawSize:d.draw_size,bracketSize:d.bracket_size,bestOf:d.best_of})),
@@ -91,6 +95,7 @@ export async function loadRemote() {
     windows:ws.map((w:any)=>({drawId:w.draw_id,round:w.round,opensAt:w.opens_at,locksAt:w.locks_at,locksAtOverride:w.locks_at_override,openedEarly:w.opened_early,locked:w.locked})),
     picks:picks.map(mapPick),lobbies:ls.map((l:any)=>({id:l.id,name:l.name,owner:l.owner,inviteCode:l.invite_code,description:l.description??'',color:l.color??'green'})),
     memberships:members.map((m:any)=>({lobbyId:m.lobby_id,userId:m.user_id})),profiles:profiles.map((p:any)=>({userId:p.user_id,displayName:p.display_name,isAdmin:p.is_admin,timezone:p.timezone})),
+    publicScores:(publicResult.data??[]).map((s:any)=>({userId:s.user_id,tournamentId:s.tournament_id,round:s.round,points:Number(s.points),wins:Number(s.wins)})),
   };
   // Overlay only unsent picks; the queue is isolated to the signed-in account.
   const queued:Pick[]=state.profile?await get(queueKey(state.profile.userId))??[]:[];
@@ -127,9 +132,10 @@ export function standings(scope:'round'|'tournament'|'season',lobbyId?:string){
   const ids=lobbyId?data.memberships.filter(m=>m.lobbyId===lobbyId).map(m=>m.userId):data.profiles.map(p=>p.userId);
   const rows=data.profiles.filter(p=>ids.includes(p.userId)).map(profile=>{
     const picks=data.picks.filter(p=>p.userId===profile.userId&&(scope==='season'||p.tournamentId===tournamentId)&&(scope!=='round'||p.round===round));
-    const points=picks.reduce((sum,p)=>sum+(scorePick(p,data.matches,data.tournaments.find(t=>t.id===p.tournamentId)?.scoringConfig)?.total??0),0);
-    const wins=picks.filter(p=>{const m=data.matches.find(m=>m.id===p.matchId);return m?.winner&&(m.winner==='A'?m.playerA:m.playerB)===p.playerId;}).length;
-    const recent=picks.filter(p=>p.round===Math.max(0,...picks.map(p=>p.round))).reduce((s,p)=>s+(scorePick(p,data.matches)?.total??0),0);
+    const aggregates=data.publicScores?.filter(s=>s.userId===profile.userId&&(scope==='season'||s.tournamentId===tournamentId)&&(scope!=='round'||s.round===round));
+    const points=aggregates?aggregates.reduce((n,s)=>n+s.points,0):picks.reduce((sum,p)=>sum+(scorePick(p,data.matches,data.tournaments.find(t=>t.id===p.tournamentId)?.scoringConfig)?.total??0),0);
+    const wins=aggregates?aggregates.reduce((n,s)=>n+s.wins,0):picks.filter(p=>{const m=data.matches.find(m=>m.id===p.matchId);return m?.winner&&(m.winner==='A'?m.playerA:m.playerB)===p.playerId;}).length;
+    const recent=aggregates?aggregates.filter(s=>s.round===Math.max(0,...aggregates.map(s=>s.round))).reduce((n,s)=>n+s.points,0):picks.filter(p=>p.round===Math.max(0,...picks.map(p=>p.round))).reduce((s,p)=>s+(scorePick(p,data.matches)?.total??0),0);
     return{...profile,points,wins,recent,rank:0};
   }).sort((a,b)=>b.points-a.points||b.wins-a.wins||b.recent-a.recent);
   rows.forEach((r,i)=>{r.rank=i&&r.points===rows[i-1].points&&r.wins===rows[i-1].wins&&r.recent===rows[i-1].recent?rows[i-1].rank:i+1;});return rows;
@@ -154,13 +160,23 @@ export async function addTournament(tournament:Tournament){
   if(supabase&&!state.demo){const{error}=await supabase.from('tournaments').insert({id:tournament.id,name:tournament.name,season:tournament.season,level:tournament.level,format:tournament.format,starts_on:tournament.startsOn,ends_on:tournament.endsOn,timezone:tournament.timezone,city:tournament.city,surface:tournament.surface,status:'setup'});if(error)throw error;await loadRemote();}
   else emit({data:{...state.data,tournaments:[...state.data.tournaments,tournament]}});notify('Tournament created. Import a draw to open picks.');
 }
-export async function publishDraw(entries:DrawEntry[],tour:'ATP'|'WTA',bestOf:3|5){
-  if(supabase&&!state.demo){const{error}=await supabase.functions.invoke('admin-action',{body:{action:'import-draw',tournamentId:state.tournamentId,tour,bestOf,entries}});if(error)throw error;await loadRemote();}
+export async function setDeadline(drawId:string,round:number,locksAt:string){
+  if(!state.profile?.isAdmin)throw new Error('Admin access required.');
+  const win=state.data.windows.find(w=>w.drawId===drawId&&w.round===round);
+  if(!win||windowState(win,state.data.matches,gameNow())==='locked')throw new Error('A locked deadline cannot change.');
+  if(!Number.isFinite(Date.parse(locksAt))||Date.parse(locksAt)<=gameNow())throw new Error('Choose a future deadline.');
+  if(supabase&&!state.demo){const{error}=await supabase.functions.invoke('admin-action',{body:{action:'window',drawId,round,locksAt}});if(error)throw error;await loadRemote();}
+  else {const previous=state.data.matches.filter(m=>m.drawId===drawId&&m.round===round-1);const early=round>1&&previous.some(m=>!isFinished(m));emit({data:{...state.data,windows:state.data.windows.map(w=>w.drawId===drawId&&w.round===round?{...w,locksAtOverride:locksAt,opensAt:w.opensAt??new Date(gameNow()).toISOString(),openedEarly:early}:w)}});}
+  notify('Deadline updated. The round is open for picks.');
+}
+export async function publishDraw(entries:DrawEntry[],tour:'ATP'|'WTA',bestOf:3|5,firstMatchAt:string){
+  if(!Number.isFinite(Date.parse(firstMatchAt))||Date.parse(firstMatchAt)<=gameNow())throw new Error('The first match must start in the future.');
+  if(supabase&&!state.demo){const{error}=await supabase.functions.invoke('admin-action',{body:{action:'import-draw',tournamentId:state.tournamentId,tour,bestOf,entries,firstMatchAt}});if(error)throw error;await loadRemote();}
   else {
     if(state.data.draws.some(d=>d.tournamentId===state.tournamentId&&d.tour===tour))throw new Error('A draw already exists for this tour. Create a new tournament to import safely.');
     const draw:Draw={id:crypto.randomUUID(),tournamentId:state.tournamentId,tour,drawSize:entries.filter(e=>e.name.toUpperCase()!=='BYE').length,bracketSize:entries.length,bestOf};
     const players=[...state.data.players];const positions=entries.map(e=>{if(e.name.toUpperCase()==='BYE')return{position:e.position,playerId:null};let p=players.find(p=>normalizeName(p.name)===normalizeName(e.name)&&p.tour===tour);if(!p){p={id:crypto.randomUUID(),name:e.name,country:e.country,tour,seed:e.seed};players.push(p);}return{position:e.position,playerId:p.id};});
-    emit({data:{...state.data,draws:[...state.data.draws,draw],players,matches:[...state.data.matches,...generateBracket(draw,positions)],windows:[...state.data.windows,{drawId:draw.id,round:1,opensAt:new Date(gameNow()).toISOString(),locksAt:new Date(gameNow()+24*3_600_000).toISOString(),openedEarly:false,locked:false}]},round:1});
+    emit({data:{...state.data,draws:[...state.data.draws,draw],players,matches:[...state.data.matches,...generateBracket(draw,positions).map(m=>m.round===1&&m.status!=='bye'?{...m,scheduledAt:firstMatchAt,status:'scheduled' as const}:m)],windows:[...state.data.windows,{drawId:draw.id,round:1,opensAt:new Date(gameNow()).toISOString(),locksAt:new Date(Date.parse(firstMatchAt)-60_000).toISOString(),openedEarly:false,locked:false}]},round:1});
   }notify('Draw published. Round 1 picks are open.');
 }
 export async function enableNotifications(){

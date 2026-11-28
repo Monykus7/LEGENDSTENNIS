@@ -11,7 +11,9 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "icons": "node scripts/generate-icons.mjs",
-    "spike:espn": "node scripts/inspect-espn.mjs"
+    "spike:espn": "node scripts/inspect-espn.mjs",
+    "test:db": "node scripts/test-database.mjs",
+    "check:functions": "deno check --config supabase/functions/deno.json supabase/functions/admin-action/index.ts supabase/functions/sync-results/index.ts supabase/functions/freshness-watchdog/index.ts supabase/functions/send-push/index.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

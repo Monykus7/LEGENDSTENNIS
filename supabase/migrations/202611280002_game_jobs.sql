@@ -95,8 +95,10 @@ declare w record; earliest timestamptz; previous_done boolean; actual_lock times
 begin
   perform pg_advisory_xact_lock(78235498);
   for w in select pw.*,d.bracket_size,d.tour,t.status tournament_status from public.pick_windows pw join public.draws d on d.id=pw.draw_id join public.tournaments t on t.id=d.tournament_id where t.status in ('open','live') order by pw.draw_id,pw.round loop
+    perform pg_advisory_xact_lock(hashtext(w.draw_id::text),w.round);
     if not w.locked then
       select min(scheduled_at) into earliest from public.matches where draw_id=w.draw_id and round=w.round and status not in ('bye','cancelled');
+      earliest:=coalesce(earliest,w.locks_at_override+interval '1 minute');
       if earliest is not null then update public.pick_windows set locks_at=earliest-interval '1 minute' where draw_id=w.draw_id and round=w.round and not locked;end if;
       select not exists(select 1 from public.matches where draw_id=w.draw_id and round=w.round-1 and status not in ('completed','retired','defaulted','walkover','bye')) into previous_done;
       if w.opens_at is null then
@@ -121,6 +123,7 @@ end $$;
 create function public.admin_lock_round(p_draw uuid,p_round int) returns void language plpgsql security definer set search_path='' as $$
 begin
   if not public.is_admin() then raise exception 'Admin access required';end if;
+  perform pg_advisory_xact_lock(hashtext(p_draw::text),p_round);
   update public.pick_windows set locked=true where draw_id=p_draw and round=p_round;
   perform public.fill_autopicks(p_draw,p_round);
 end $$;

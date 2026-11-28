@@ -1,0 +1,10 @@
+import {parseWikipediaDraw} from '../packages/engine/src/wikipedia.ts';
+import {validateDraw} from '../packages/engine/src/index.ts';
+const title=process.argv[2]??'2025 Australian Open – Men\'s singles';
+const url=new URL('https://en.wikipedia.org/w/api.php');
+for(const[k,v]of Object.entries({action:'query',prop:'revisions',rvprop:'content',rvslots:'main',format:'json',formatversion:'2',titles:title}))url.searchParams.set(k,v);
+const response=await fetch(url,{headers:{'User-Agent':'TennisLegends/1.0 (private fantasy draw importer)'},signal:AbortSignal.timeout(20000)});
+if(!response.ok)throw new Error(`Wikipedia HTTP ${response.status}`);
+const payload=await response.json();const content=payload.query?.pages?.[0]?.revisions?.[0]?.slots?.main?.content;
+if(!content)throw new Error('No Wikipedia draw content');
+const entries=parseWikipediaDraw(content);console.log(JSON.stringify({title,positions:entries.length,errors:validateDraw(entries),firstEntries:entries.slice(0,4)},null,2));
