@@ -1,0 +1,11 @@
+{
+  // Cloudflare Workers deploy config: serves the built PWA in ./dist as static assets.
+  // "name" must match the Worker's name in the Cloudflare dashboard.
+  "name": "legendstennis",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    // Any app route (/picks, /lobby, ...) falls back to index.html so the app can handle it.
+    "not_found_handling": "single-page-application"
+  }
+}
