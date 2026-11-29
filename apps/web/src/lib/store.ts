@@ -206,7 +206,14 @@ export async function initialize(){
   window.addEventListener('online',()=>{emit({online:true},false);void flushQueue();});window.addEventListener('offline',()=>emit({online:false},false));
   window.addEventListener('focus',()=>{void flushQueue();if(!state.demo&&Date.now()-lastRemoteLoad>60_000)void loadRemote();});
   if(!supabase)return;
+  // Supabase re-announces "SIGNED_IN" whenever the tab regains focus and on token refreshes.
+  // Only a real change of user (sign-in, sign-out, switching accounts) should reset the app;
+  // otherwise the loading screen replaced the current page and wiped half-filled forms.
+  let sessionUserId:string|null|undefined;
   const applySession=async(user:any)=>{
+    const id:string|null=user?.id??null;
+    if(id===sessionUserId)return;
+    sessionUserId=id;
     if(!user){emit({profile:null,data:EMPTY,loading:false},false);return;}
     emit({demo:false,profile:{userId:user.id,displayName:user.user_metadata?.display_name??'Tennis fan',timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,isAdmin:false},loading:true},false);
     await loadRemote();await flushQueue();
