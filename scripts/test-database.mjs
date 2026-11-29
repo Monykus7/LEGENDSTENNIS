@@ -8,8 +8,7 @@ await db.exec(`create role anon;create role authenticated;create role service_ro
 create schema auth;create table auth.users(id uuid primary key,raw_user_meta_data jsonb default '{}');
 create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
 grant usage on schema auth,public to authenticated,service_role;grant execute on function auth.uid() to authenticated,service_role;
-alter default privileges in schema public grant select,insert,update,delete on tables to authenticated,service_role;
-alter default privileges in schema public grant usage on sequences to authenticated,service_role;`);
+-- No default table privileges: like a new Supabase project, the migrations must grant access themselves (0006).`);
 for(const file of (await readdir(new URL('../supabase/migrations/',import.meta.url))).sort()){
   // PGlite supplies real PostgreSQL SQL/RLS/triggers. Supabase manages extensions and Realtime publication separately.
   const sql=(await readFile(new URL(`../supabase/migrations/${file}`,import.meta.url),'utf8')).replace(/create extension if not exists pgcrypto;/g,'').replace(/alter publication supabase_realtime add table[^;]+;/g,'');
