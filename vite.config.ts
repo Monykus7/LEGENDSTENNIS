@@ -5,7 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   root: 'apps/web',
   plugins: [react(), VitePWA({
-    registerType: 'autoUpdate',
+    registerType: 'prompt',
     strategies: 'injectManifest',
     srcDir: 'src', filename: 'sw.ts',
     injectManifest: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'] },

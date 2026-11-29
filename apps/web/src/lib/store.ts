@@ -78,8 +78,10 @@ export async function flushQueue() {
   } finally { flushing=false; }
 }
 const mapPick = (p:any):Pick=>({id:p.id,userId:p.user_id,tournamentId:p.tournament_id,drawId:p.draw_id,round:p.round,code:p.pick_code,matchId:p.match_id,side:p.side,playerId:p.player_id,pendingFromMatchId:p.pending_from_match_id,isAuto:p.is_auto,updatedAt:p.updated_at});
+let lastRemoteLoad=0;
 export async function loadRemote() {
   if (!supabase || state.demo) return;
+  lastRemoteLoad=Date.now();
   const tables=['tournaments','draws','players','matches','pick_windows','picks','lobbies','lobby_members','profiles'];
   const results=await Promise.all(tables.map(table=>supabase!.from(table).select('*')));
   const failed=results.find(r=>r.error);
@@ -202,7 +204,7 @@ export async function enableNotifications(){
 }
 export async function initialize(){
   window.addEventListener('online',()=>{emit({online:true},false);void flushQueue();});window.addEventListener('offline',()=>emit({online:false},false));
-  window.addEventListener('focus',()=>{void flushQueue();if(!state.demo)void loadRemote();});
+  window.addEventListener('focus',()=>{void flushQueue();if(!state.demo&&Date.now()-lastRemoteLoad>60_000)void loadRemote();});
   if(!supabase)return;
   const applySession=async(user:any)=>{
     if(!user){emit({profile:null,data:EMPTY,loading:false},false);return;}

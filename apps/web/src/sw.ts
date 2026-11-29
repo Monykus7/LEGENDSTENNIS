@@ -5,7 +5,8 @@ declare let self: ServiceWorkerGlobalScope & { __WB_MANIFEST: any[] };
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html')));
-self.addEventListener('install',()=>self.skipWaiting());
+// Activate a new version only when the user taps Refresh in the app (sent by registerSW's update()).
+self.addEventListener('message',event=>{if(event.data?.type==='SKIP_WAITING')void self.skipWaiting();});
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('push',event=>{
   let payload={title:'Tennis Legends',body:'Your next round awaits.',url:'/'};
