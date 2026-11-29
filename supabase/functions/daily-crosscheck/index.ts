@@ -1,5 +1,5 @@
-import{db,json,jobAuthorized,checked,alertAdmins}from'../_shared/http.ts';
-import{queryBackup}from'../_shared/backups.ts';
+import { db, json, jobAuthorized, checked, alertAdmins } from '../_shared/http.ts';
+import { queryBackup } from '../_shared/backups.ts';
 Deno.serve(async(req)=>{
   if(req.method!=='POST'||!jobAuthorized(req))return json({error:'Unauthorized'},401);
   const client=db();let checkedCount=0,mismatches=0;

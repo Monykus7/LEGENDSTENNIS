@@ -13,24 +13,30 @@ major_version = 17
 
 [auth]
 enabled = true
-site_url = "http://localhost:5173"
-additional_redirect_urls = ["http://127.0.0.1:5173"]
+site_url = "https://legendstennis.karthik-ucla2007.workers.dev"
+additional_redirect_urls = ["https://legendstennis.karthik-ucla2007.workers.dev", "http://localhost:5173", "http://127.0.0.1:5173"]
 enable_signup = true
 minimum_password_length = 8
 
 [auth.email]
-enable_signup = true
+enabled = true
 enable_confirmations = false
 
 [functions.sync-results]
 verify_jwt = false
+import_map = "./functions/deno.json"
 [functions.freshness-watchdog]
 verify_jwt = false
+import_map = "./functions/deno.json"
 [functions.send-push]
 verify_jwt = false
+import_map = "./functions/deno.json"
 [functions.admin-action]
 verify_jwt = false
+import_map = "./functions/deno.json"
 [functions.daily-crosscheck]
 verify_jwt = false
+import_map = "./functions/deno.json"
 [functions.kalshi-odds]
 verify_jwt = false
+import_map = "./functions/deno.json"
