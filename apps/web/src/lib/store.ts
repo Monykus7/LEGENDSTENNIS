@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { get, set, del } from 'idb-keyval';
 import { supabase } from './supabase';
 import { createDemo, DEMO_NOW, type GameData, type Profile, type Lobby } from './demo';
-import { advance, autopick, generateBracket, halfForCode, isFinished, LEGENDS, normalizeName, pickCodes, resolvePendingPicks, scorePick, tourForCode, windowState, type Candidate, type Draw, type DrawEntry, type Match, type Pick, type PickCode, type Tournament } from '../../../../packages/engine/src';
+import { advance, autopick, currentRound, generateBracket, halfForCode, isFinished, LEGENDS, normalizeName, pickCodes, resolvePendingPicks, roundName, scorePick, tourForCode, windowState, type Candidate, type Draw, type DrawEntry, type Match, type Pick, type PickCode, type Tournament } from '../../../../packages/engine/src';
 
 export type Page = 'overview'|'picks'|'draw'|'live'|'lobbies'|'leaderboard'|'settings'|'admin';
 export type SaveState = 'saved'|'saving'|'queued'|'failed';
@@ -25,13 +25,23 @@ export const useGame = () => useSyncExternalStore(listener=>{ listeners.add(list
 export const gameNow = () => state.demo ? DEMO_NOW + Date.now() - state.epoch : Date.now();
 export const getState = () => state;
 export function notify(message: string) { emit({ toast:message }, false); window.setTimeout(()=>{ if (state.toast === message) emit({ toast:'' },false); },4500); }
-export const navigate = (page: Page) => { emit({ page },false); window.scrollTo({top:0,behavior:'smooth'}); };
+// The round shown by default follows the tournament's current round until the user picks a round tab.
+let roundPinned=false;
+export const navigate = (page: Page) => {
+  // Opening My picks always starts on the round currently being played.
+  if(page==='picks'){roundPinned=false;emit({ page, round:currentRoundFor(state.tournamentId) },false);}
+  else emit({ page },false);
+  window.scrollTo({top:0,behavior:'smooth'});
+};
+export function currentRoundFor(id: string, data=state.data){const draws=data.draws.filter(d=>d.tournamentId===id);return currentRound(draws,data.windows,data.matches,gameNow());}
+export function roundLabel(id: string, round: number, data=state.data){const draw=data.draws.find(d=>d.tournamentId===id);return draw?roundName(draw.bracketSize,round):`Round ${round}`;}
 export function selectTournament(id: string) {
-  const draws = state.data.draws.filter(d=>d.tournamentId === id);
-  const open = state.data.windows.filter(w=>draws.some(d=>d.id===w.drawId) && ['open','open-early'].includes(windowState(w,state.data.matches,gameNow())));
-  emit({ tournamentId:id, round:open[0]?.round ?? 1 });
+  roundPinned=false;
+  emit({ tournamentId:id, round:currentRoundFor(id) });
 }
-export const selectRound = (round: number) => emit({ round });
+export const selectRound = (round: number) => { roundPinned=true; emit({ round }); };
+/** Go back to following the current round (used by the home screen). */
+export const followCurrentRound = () => { roundPinned=false; emit({ round:currentRoundFor(state.tournamentId) }); };
 export const selectLobby = (lobbyId: string) => emit({ lobbyId });
 export function exploreDemo() { const data=createDemo(); emit({ demo:true,data,profile:data.profiles[0],loading:false,error:'',epoch:Date.now(),tournamentId:'ao-2027',round:3,lobbyId:'legends-lounge',saveStates:{} }); }
 const pickPayload = (p: Pick) => ({ id:p.id,user_id:p.userId,tournament_id:p.tournamentId,draw_id:p.drawId,round:p.round,pick_code:p.code,match_id:p.matchId,side:p.side,player_id:p.playerId,pending_from_match_id:p.pendingFromMatchId??null,is_auto:false,updated_at:p.updatedAt });
@@ -102,7 +112,9 @@ export async function loadRemote() {
   // Overlay only unsent picks; the queue is isolated to the signed-in account.
   const queued:Pick[]=state.profile?await get(queueKey(state.profile.userId))??[]:[];
   for(const p of queued)data.picks=[...data.picks.filter(x=>!(x.userId===p.userId&&x.drawId===p.drawId&&x.round===p.round&&x.code===p.code)),p];
-  emit({data,loading:false,error:'',tournamentId:data.tournaments.some(t=>t.id===state.tournamentId)?state.tournamentId:data.tournaments[0]?.id??'',lobbyId:data.lobbies.some(l=>l.id===state.lobbyId)?state.lobbyId:data.lobbies[0]?.id??'',profile:data.profiles.find(p=>p.userId===state.profile?.userId)??state.profile},false);
+  const nextTournament=data.tournaments.some(t=>t.id===state.tournamentId)?state.tournamentId:data.tournaments[0]?.id??'';
+  if(nextTournament!==state.tournamentId)roundPinned=false;
+  emit({data,loading:false,error:'',round:roundPinned?state.round:currentRoundFor(nextTournament,data),tournamentId:nextTournament,lobbyId:data.lobbies.some(l=>l.id===state.lobbyId)?state.lobbyId:data.lobbies[0]?.id??'',profile:data.profiles.find(p=>p.userId===state.profile?.userId)??state.profile},false);
 }
 export async function authenticate(email:string,password:string,name?:string) {
   if(!supabase)throw new Error('Add Supabase credentials to .env.local first.');
@@ -135,10 +147,10 @@ export function standings(scope:'round'|'tournament'|'season',lobbyId?:string,fo
   const rows=data.profiles.filter(p=>ids.includes(p.userId)).map(profile=>{
     const picks=data.picks.filter(p=>p.userId===profile.userId&&(scope==='season'||p.tournamentId===tournamentId)&&(scope!=='round'||p.round===round));
     const aggregates=data.publicScores?.filter(s=>s.userId===profile.userId&&(scope==='season'||s.tournamentId===tournamentId)&&(scope!=='round'||s.round===round));
-    const points=aggregates?aggregates.reduce((n,s)=>n+s.points,0):picks.reduce((sum,p)=>sum+(scorePick(p,data.matches,data.tournaments.find(t=>t.id===p.tournamentId)?.scoringConfig)?.total??0),0);
+    const points=aggregates?aggregates.reduce((n,s)=>n+s.points,0):picks.reduce((sum,p)=>sum+(scorePick(p,data.matches,data.tournaments.find(t=>t.id===p.tournamentId)?.scoringConfig,data.draws)?.total??0),0);
     const wins=aggregates?aggregates.reduce((n,s)=>n+s.wins,0):picks.filter(p=>{const m=data.matches.find(m=>m.id===p.matchId);return m?.winner&&(m.winner==='A'?m.playerA:m.playerB)===p.playerId;}).length;
-    const netGames=aggregates?aggregates.reduce((n,s)=>n+(s.netGames??0),0):picks.reduce((sum,p)=>sum+(scorePick(p,data.matches,data.tournaments.find(t=>t.id===p.tournamentId)?.scoringConfig)?.gamePoints??0),0);
-    const recent=aggregates?aggregates.filter(s=>s.round===Math.max(0,...aggregates.map(s=>s.round))).reduce((n,s)=>n+s.points,0):picks.filter(p=>p.round===Math.max(0,...picks.map(p=>p.round))).reduce((s,p)=>s+(scorePick(p,data.matches)?.total??0),0);
+    const netGames=aggregates?aggregates.reduce((n,s)=>n+(s.netGames??0),0):picks.reduce((sum,p)=>sum+(scorePick(p,data.matches,data.tournaments.find(t=>t.id===p.tournamentId)?.scoringConfig,data.draws)?.gamePoints??0),0);
+    const recent=aggregates?aggregates.filter(s=>s.round===Math.max(0,...aggregates.map(s=>s.round))).reduce((n,s)=>n+s.points,0):picks.filter(p=>p.round===Math.max(0,...picks.map(p=>p.round))).reduce((s,p)=>s+(scorePick(p,data.matches,undefined,data.draws)?.total??0),0);
     return{...profile,points,wins,netGames,recent,rank:0};
   }).sort((a,b)=>b.points-a.points||b.wins-a.wins||b.recent-a.recent);
   rows.forEach((r,i)=>{r.rank=i&&r.points===rows[i-1].points&&r.wins===rows[i-1].wins&&r.recent===rows[i-1].recent?rows[i-1].rank:i+1;});return rows;

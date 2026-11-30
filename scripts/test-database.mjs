@@ -36,6 +36,9 @@ await db.exec(`set request.jwt.claim.sub='${U3}'`);assert.equal((await db.query(
 await db.exec('reset role');await db.query("select apply_result($1,'completed','A','[{\"a\":6,\"b\":3},{\"a\":6,\"b\":2}]','manual')",[matches[0].id]);await db.query('select recompute_scores($1)',[draw]);
 assert.equal(Number((await db.query('select points from pick_scores')).rows[0].points),16);console.log('PASS database scoring matches TypeScript reference');
 await db.query("select apply_result($1,'completed','B','[{\"a\":3,\"b\":6},{\"a\":2,\"b\":6}]','feed')",[matches[0].id]);assert.equal((await db.query('select winner from matches where id=$1',[matches[0].id])).rows[0].winner,'A');console.log('PASS feed cannot overwrite a manual result');
+await db.query("update matches set status='walkover',sets='[]' where id=$1",[matches[0].id]);await db.query('select recompute_scores($1)',[draw]);
+assert.equal(Number((await db.query('select points from pick_scores')).rows[0].points),15);console.log('PASS walkover scores as a 6-3 6-3 straight-sets win');
+await db.query(`update matches set status='completed',sets='[{"a":6,"b":3},{"a":6,"b":2}]' where id=$1`,[matches[0].id]);await db.query('select recompute_scores($1)',[draw]);
 await assert.rejects(()=>db.query('update pick_windows set locked=false where draw_id=$1 and round=1',[draw]));console.log('PASS permanent round lock');
 await db.query('select maintain_windows()');console.log('PASS window maintenance job');
 await db.query("update matches set scheduled_at=now()+interval '1 hour' where draw_id=$1 and round=2",[draw]);

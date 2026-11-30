@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { scorePlayer, bracketSize, halfOf, roundCount, feeders, matchForPosition, matchesInRound, parseScore, normalizeName, pickCodes, windowState, lockTime, parseDrawCsv, validateDraw, generateBracket, advance, autopick, pickablePool, resolvePendingPicks, scorePick, type Draw, type Match, type Pick, type Player } from './index';
+import { scorePlayer, bracketSize, currentRound, roundName, halfOf, roundCount, feeders, matchForPosition, matchesInRound, parseScore, normalizeName, pickCodes, windowState, lockTime, parseDrawCsv, validateDraw, generateBracket, advance, autopick, pickablePool, resolvePendingPicks, scorePick, type Draw, type Match, type Pick, type Player } from './index';
 
 describe('reference scoring examples', () => {
   it.each([
@@ -12,8 +12,14 @@ describe('reference scoring examples', () => {
   it.each([['6-3', 'A', 9], ['3-6', 'A', 0], ['2-6', 'A', 0]] as const)('retirement %s, picked %s = %i points', (score, side, points) => {
     expect(scorePlayer({ winner: 'A', outcome: 'RETIRED', completedSets: parseScore(score) }, side).total).toBe(points);
   });
-  it('walkovers give no points to either player', () => {
-    for (const side of ['A', 'B'] as const) expect(scorePlayer({ winner: 'A', outcome: 'WALKOVER', completedSets: [] }, side).total).toBe(0);
+  it('scores a walkover as a 6-3 straight-sets win', () => {
+    // Best of 3 = 6-3 6-3: 6 net-set points + 6 game points + 3 bonus.
+    expect(scorePlayer({ winner: 'A', outcome: 'WALKOVER', completedSets: [], bestOf: 3 }, 'A')).toEqual({ netSets: 6, gamePoints: 6, bonus: 3, total: 15 });
+    // Best of 5 = 6-3 6-3 6-3: 9 + 9 + 3.
+    expect(scorePlayer({ winner: 'B', outcome: 'WALKOVER', completedSets: [], bestOf: 5 }, 'B').total).toBe(21);
+    expect(scorePlayer({ winner: 'A', outcome: 'WALKOVER', completedSets: [] }, 'A').total).toBe(15);
+    // The player who withdrew still can't score below zero.
+    expect(scorePlayer({ winner: 'A', outcome: 'WALKOVER', completedSets: [], bestOf: 5 }, 'B').total).toBe(0);
   });
   it('rejects unfinished sets and malformed scores', () => {
     for (const score of ['2-1', '6-5', '6-6', 'hello', '7-4']) expect(() => parseScore(score)).toThrow();
@@ -106,5 +112,17 @@ describe('safe draw import and search', () => {
     expect(validateDraw(parseDrawCsv('1,A,USA,\n2,BYE,,')).join()).toContain('seeded');
     expect(() => parseDrawCsv('1,A,USA,no')).toThrow();
     expect(() => parseDrawCsv('1,"A,USA,1')).toThrow();
+  });
+  it('defaults to the round being played, with real round names', () => {
+    const d16: Draw = { ...draw, drawSize:16, bracketSize:16 };
+    const entries = Array.from({ length:16 }, (_,i) => ({ position:i+1, playerId:`p${i+1}` }));
+    let ms = generateBracket(d16, entries).map(m => m.round === 1 ? { ...m, status:'scheduled' as const } : m);
+    const t0 = Date.parse('2026-11-29T03:35:00Z');
+    const r1 = { drawId:d16.id, round:1, opensAt:new Date(t0-3600e3).toISOString(), locksAt:new Date(t0-60e3).toISOString(), openedEarly:false, locked:true };
+    expect(currentRound([d16], [r1], ms, t0+3600e3)).toBe(1);
+    ms = ms.map(m => m.round === 1 ? { ...m, status:'completed' as const, winner:'A' as const } : m);
+    const r2 = { drawId:d16.id, round:2, opensAt:new Date(t0).toISOString(), locksAt:new Date(t0+86400e3).toISOString(), openedEarly:false, locked:false };
+    expect(currentRound([d16], [r1, r2], ms, t0+3600e3)).toBe(2);
+    expect([1,2,3,4].map(r => roundName(16, r))).toEqual(['Round 1','Quarter-finals','Semi-finals','Final']);
   });
 });

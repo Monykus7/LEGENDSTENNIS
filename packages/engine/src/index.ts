@@ -7,7 +7,8 @@ export type Outcome = 'COMPLETED' | 'RETIRED' | 'DEFAULTED' | 'WALKOVER';
 export type Status = 'pending' | 'scheduled' | 'live' | 'suspended' | 'completed' | 'retired' | 'defaulted' | 'walkover' | 'bye' | 'cancelled';
 export interface Player { id: string; name: string; country: string; tour: Tour; seed?: number; espnId?: string }
 export interface SetScore { a: number; b: number }
-export interface MatchResult { winner: Side; outcome: Outcome; completedSets: SetScore[] }
+export interface MatchResult { winner: Side; outcome: Outcome; completedSets: SetScore[]; bestOf?: 3 | 5 }
+// walkoverPoints is kept for older stored configs but no longer used: a walkover scores as a 6-3 straight-sets win.
 export interface ScoringConfig { pointsPerNetSet: number; pointsPerNetGameInSetWon: number; straightSetsBonus: number; walkoverPoints: number; minPickScore: number }
 export const LEGENDS: ScoringConfig = { pointsPerNetSet: 3, pointsPerNetGameInSetWon: 1, straightSetsBonus: 3, walkoverPoints: 0, minPickScore: 0 };
 export interface Breakdown { netSets: number; gamePoints: number; bonus: number; total: number }
@@ -54,6 +55,16 @@ export function roundName(size: number, round: number): string {
   const remaining = roundCount(size) - round;
   return remaining === 0 ? 'Final' : remaining === 1 ? 'Semi-finals' : remaining === 2 ? 'Quarter-finals' : `Round ${round}`;
 }
+/** The round to show by default: the earliest round with picks open; else the earliest round with unfinished matches; else the last round. */
+export function currentRound(draws: Draw[], windows: PickWindow[], matches: Match[], now = Date.now()): number {
+  if (!draws.length) return 1;
+  const ids = new Set(draws.map(d => d.id));
+  const open = windows.filter(w => ids.has(w.drawId) && ['open', 'open-early'].includes(windowState(w, matches, now))).map(w => w.round);
+  if (open.length) return Math.min(...open);
+  const unfinished = matches.filter(m => ids.has(m.drawId) && !isFinished(m) && m.status !== 'cancelled').map(m => m.round);
+  if (unfinished.length) return Math.min(...unfinished);
+  return Math.max(...draws.map(d => roundCount(d.bracketSize)));
+}
 export function pickCodes(format: Format, final = false): PickCode[] {
   const men: PickCode[] = final ? ['MF'] : ['M1', 'M2'];
   const women: PickCode[] = final ? ['WF'] : ['W1', 'W2'];
@@ -64,8 +75,12 @@ export const halfForCode = (code: PickCode): Half => code.endsWith('F') ? 'FINAL
 export const isFinished = (match: Match) => ['completed', 'retired', 'defaulted', 'walkover', 'bye'].includes(match.status);
 export const winnerId = (match: Match) => match.winner === 'A' ? match.playerA : match.winner === 'B' ? match.playerB : null;
 
+/** A walkover counts as 6-3 in every set the winner needs: 6-3 6-3 (best of 3) or 6-3 6-3 6-3 (best of 5). */
+export function walkoverSets(winner: Side, bestOf: 3 | 5 = 3): SetScore[] {
+  return Array.from({ length: Math.ceil(bestOf / 2) }, () => winner === 'A' ? { a: 6, b: 3 } : { a: 3, b: 6 });
+}
 export function scorePlayer(result: MatchResult, side: Side, config = LEGENDS): Breakdown {
-  if (result.outcome === 'WALKOVER') return { netSets: 0, gamePoints: 0, bonus: 0, total: Math.max(config.minPickScore, result.winner === side ? config.walkoverPoints : 0) };
+  if (result.outcome === 'WALKOVER') result = { ...result, completedSets: walkoverSets(result.winner, result.bestOf ?? 3) };
   let won = 0, lost = 0, gamePoints = 0;
   for (const set of result.completedSets) {
     const mine = side === 'A' ? set.a : set.b, theirs = side === 'A' ? set.b : set.a;
@@ -76,7 +91,7 @@ export function scorePlayer(result: MatchResult, side: Side, config = LEGENDS): 
   const bonus = result.winner === side && lost === 0 ? config.straightSetsBonus : 0;
   return { netSets, gamePoints, bonus, total: Math.max(config.minPickScore, netSets + gamePoints + bonus) };
 }
-export function scorePick(pick: Pick, matches: Match[], config = LEGENDS): Breakdown | null {
+export function scorePick(pick: Pick, matches: Match[], config = LEGENDS, draws: Draw[] = []): Breakdown | null {
   const match = matches.find(m => m.id === pick.matchId);
   if (!match || !isFinished(match) || !match.winner) return null;
   if (match.status === 'bye') return { netSets: 0, gamePoints: 0, bonus: 0, total: 0 };
@@ -88,7 +103,8 @@ export function scorePick(pick: Pick, matches: Match[], config = LEGENDS): Break
   }
   const side = match.playerA === playerId ? 'A' : match.playerB === playerId ? 'B' : undefined;
   if (!side) return { netSets: 0, gamePoints: 0, bonus: 0, total: 0 };
-  return scorePlayer({ winner: match.winner, outcome: match.status.toUpperCase() as Outcome, completedSets: match.sets }, side, config);
+  const bestOf = draws.find(d => d.id === match.drawId)?.bestOf ?? 3;
+  return scorePlayer({ winner: match.winner, outcome: match.status.toUpperCase() as Outcome, completedSets: match.sets, bestOf }, side, config);
 }
 export function advance(match: Match, matches: Match[]): Match[] {
   if (!isFinished(match) || !match.winner) return matches;

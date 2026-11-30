@@ -154,7 +154,7 @@ Per picked player, per match:
 | **Net sets**: (sets won − sets lost) × 3 | 3 per net set |
 | **Net games**: for each set the player **won**, (their games − opponent's games) | 1 per net game. Games in sets the player lost don't count. |
 | **Straight-sets bonus**: player won the match without dropping a set, and the match actually started | 3 |
-| **Walkover** (match never started) | 0 for both players. The match never started, so there are no sets or games to score. |
+| **Walkover** (match never started) | Scored as a 6-3 straight-sets win for the player who advances: 6-3 6-3 (best of 3) or 6-3 6-3 6-3 (best of 5). The withdrawn player scores 0. |
 | **Retirement/default** (match started) | Score the **completed** sets only. The winner still gets the straight-sets bonus if they hadn't dropped a set. |
 | **Floor: no negative scores** | A pick's total is never below 0. A loser who wins sets can still score points; a loser who would come out negative scores 0. (This also covers the rare winner by retirement who had dropped a set and won none.) |
 
@@ -173,7 +173,8 @@ Worked examples (checked by running the reference code in Appendix A):
 | Won 0-6 0-6 7-6 7-6 7-5 | 3 | 4 | 0 | **7** |
 | Lost 6-0 6-0 6-7 6-7 5-7 | −3 | 12 | 0 | **9** (a loser can still score, and even outscore the winner) |
 | Won 6-0 6-0 6-0 | 9 | 18 | 3 | **30** |
-| Walkover win | 0 | 0 | 0 | **0** |
+| Walkover win, best of 3 (6-3 6-3) | 6 | 6 | 3 | **15** |
+| Walkover win, best of 5 (6-3 6-3 6-3) | 9 | 9 | 3 | **21** |
 
 Other scoring rules
 - **Round score** = sum of that round's picks (4 or 2, per event type). **Tournament score** = sum of rounds. **Season score** = sum of tournaments.
@@ -713,7 +714,7 @@ Expected data size: a season is ~50 events (4 Slams, 13 1000s, ~33 500s) × ≤2
 3. **Lock per draw.** Default: men's and women's rounds lock separately, each 1 minute before its own first match (they often start on different days). Or should both lock together at the earlier one?
 4. **Several 500s in one week.** Default: players play all of them, each with its own leaderboard, all counting toward the season.
 
-Smaller assumptions (easy to change later): walkover = 0 points (Superbru's rule); the same player can be picked in multiple rounds.
+Smaller assumptions (easy to change later): a walkover scores as a 6-3 straight-sets win; the same player can be picked in multiple rounds.
 
 ---
 
