@@ -217,6 +217,14 @@ export async function enableNotifications(){
 export async function initialize(){
   window.addEventListener('online',()=>{emit({online:true},false);void flushQueue();});window.addEventListener('offline',()=>emit({online:false},false));
   window.addEventListener('focus',()=>{void flushQueue();if(!state.demo&&Date.now()-lastRemoteLoad>60_000)void loadRemote();});
+  // Keep lobby data fresh without a page reload: when the app comes back to the screen (phones fire
+  // visibilitychange, not focus), every minute while it is on screen, and just after each round locks,
+  // so lobby picks appear at the lock.
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){void flushQueue();if(!state.demo&&Date.now()-lastRemoteLoad>30_000)void loadRemote();}});
+  setInterval(()=>{if(!state.demo&&document.visibilityState==='visible'&&Date.now()-lastRemoteLoad>=55_000)void loadRemote();},15_000);
+  let lockTimer:ReturnType<typeof setTimeout>|undefined;
+  const scheduleLockRefresh=()=>{if(lockTimer)clearTimeout(lockTimer);if(state.demo)return;const now=Date.now();const next=state.data.windows.filter(w=>!w.locked).map(w=>Date.parse(w.locksAtOverride??w.locksAt??'')).filter(t=>Number.isFinite(t)&&t>now).sort((a,b)=>a-b)[0];if(next&&next-now<86_400_000)lockTimer=setTimeout(()=>{void loadRemote().then(scheduleLockRefresh);},next-now+3_000);};
+  let scheduledFor='';listeners.add(()=>{const key=state.demo?'':state.data.windows.map(w=>`${w.drawId}${w.round}${w.locked}${w.locksAt}${w.locksAtOverride}`).join();if(key!==scheduledFor){scheduledFor=key;scheduleLockRefresh();}});
   if(!supabase)return;
   // Supabase re-announces "SIGNED_IN" whenever the tab regains focus and on token refreshes.
   // Only a real change of user (sign-in, sign-out, switching accounts) should reset the app;
