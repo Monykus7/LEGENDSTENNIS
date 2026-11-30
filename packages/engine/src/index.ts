@@ -7,7 +7,7 @@ export type Outcome = 'COMPLETED' | 'RETIRED' | 'DEFAULTED' | 'WALKOVER';
 export type Status = 'pending' | 'scheduled' | 'live' | 'suspended' | 'completed' | 'retired' | 'defaulted' | 'walkover' | 'bye' | 'cancelled';
 export interface Player { id: string; name: string; country: string; tour: Tour; seed?: number; espnId?: string }
 export interface SetScore { a: number; b: number }
-export interface MatchResult { winner: Side; outcome: Outcome; completedSets: SetScore[]; bestOf?: 3 | 5 }
+export interface MatchResult { winner: Side; outcome: Outcome; completedSets: SetScore[]; bestOf?: 3 | 5; unfinishedSet?: SetScore }
 // walkoverPoints is kept for older stored configs but no longer used: a walkover scores as a 6-3 straight-sets win.
 export interface ScoringConfig { pointsPerNetSet: number; pointsPerNetGameInSetWon: number; straightSetsBonus: number; walkoverPoints: number; minPickScore: number }
 export const LEGENDS: ScoringConfig = { pointsPerNetSet: 3, pointsPerNetGameInSetWon: 1, straightSetsBonus: 3, walkoverPoints: 0, minPickScore: 0 };
@@ -77,10 +77,36 @@ export const winnerId = (match: Match) => match.winner === 'A' ? match.playerA :
 
 /** A walkover counts as 6-3 in every set the winner needs: 6-3 6-3 (best of 3) or 6-3 6-3 6-3 (best of 5). */
 export function walkoverSets(winner: Side, bestOf: 3 | 5 = 3): SetScore[] {
-  return Array.from({ length: Math.ceil(bestOf / 2) }, () => winner === 'A' ? { a: 6, b: 3 } : { a: 3, b: 6 });
+  return finishMatch([], undefined, winner, bestOf);
+}
+/**
+ * Completes a match that stopped early (walkover, retirement, default) for scoring:
+ * - the set in progress goes to the player who advances: 6 games, or 2 clear of the retiring player
+ *   (e.g. 3-1 → 6-1, 4-5 → 7-5); a set at 6-6 or 5-6 (tiebreak) goes 7-6;
+ * - every set not yet started is 6-3, until the player who advances has won the match.
+ */
+export function finishMatch(sets: SetScore[], unfinished: SetScore | undefined, winner: Side, bestOf: 3 | 5 = 3): SetScore[] {
+  const out = [...sets];
+  const make = (w: number, l: number): SetScore => winner === 'A' ? { a: w, b: l } : { a: l, b: w };
+  if (unfinished) {
+    const l = winner === 'A' ? unfinished.b : unfinished.a, w = winner === 'A' ? unfinished.a : unfinished.b;
+    if (w || l) out.push(l >= 6 ? make(7, 6) : make(Math.max(6, l + 2), l));
+  }
+  const won = () => out.filter(s => winner === 'A' ? s.a > s.b : s.b > s.a).length;
+  while (won() < Math.ceil(bestOf / 2)) out.push(make(6, 3));
+  return out;
+}
+/** Parses the score of a set that was still being played ("3-1", "6-6"). Empty input = the next set had not started. */
+export function parseUnfinishedSet(input: string): SetScore | undefined {
+  if (!input.trim()) return undefined;
+  const match = /^(\d)[-–](\d)$/.exec(input.trim());
+  if (!match) throw new Error(`Invalid unfinished set “${input.trim()}”. Use a score like 3-1, or 6-6 for a tiebreak.`);
+  const a = Number(match[1]), b = Number(match[2]), hi = Math.max(a, b), lo = Math.min(a, b);
+  if (hi > 6 || (hi === 6 && lo <= 4)) throw new Error(`“${input.trim()}” is a finished set. Put it with the completed sets.`);
+  return a || b ? { a, b } : undefined;
 }
 export function scorePlayer(result: MatchResult, side: Side, config = LEGENDS): Breakdown {
-  if (result.outcome === 'WALKOVER') result = { ...result, completedSets: walkoverSets(result.winner, result.bestOf ?? 3) };
+  if (result.outcome !== 'COMPLETED') result = { ...result, completedSets: finishMatch(result.outcome === 'WALKOVER' ? [] : result.completedSets, result.outcome === 'WALKOVER' ? undefined : result.unfinishedSet, result.winner, result.bestOf ?? 3) };
   let won = 0, lost = 0, gamePoints = 0;
   for (const set of result.completedSets) {
     const mine = side === 'A' ? set.a : set.b, theirs = side === 'A' ? set.b : set.a;
@@ -104,7 +130,7 @@ export function scorePick(pick: Pick, matches: Match[], config = LEGENDS, draws:
   const side = match.playerA === playerId ? 'A' : match.playerB === playerId ? 'B' : undefined;
   if (!side) return { netSets: 0, gamePoints: 0, bonus: 0, total: 0 };
   const bestOf = draws.find(d => d.id === match.drawId)?.bestOf ?? 3;
-  return scorePlayer({ winner: match.winner, outcome: match.status.toUpperCase() as Outcome, completedSets: match.sets, bestOf }, side, config);
+  return scorePlayer({ winner: match.winner, outcome: match.status.toUpperCase() as Outcome, completedSets: match.sets, bestOf, unfinishedSet: match.liveSet }, side, config);
 }
 export function advance(match: Match, matches: Match[]): Match[] {
   if (!isFinished(match) || !match.winner) return matches;

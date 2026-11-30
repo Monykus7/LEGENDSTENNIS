@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { scorePlayer, bracketSize, currentRound, roundName, halfOf, roundCount, feeders, matchForPosition, matchesInRound, parseScore, normalizeName, pickCodes, windowState, lockTime, parseDrawCsv, validateDraw, generateBracket, advance, autopick, pickablePool, resolvePendingPicks, scorePick, type Draw, type Match, type Pick, type Player } from './index';
+import { scorePlayer, finishMatch, parseUnfinishedSet, bracketSize, currentRound, roundName, halfOf, roundCount, feeders, matchForPosition, matchesInRound, parseScore, normalizeName, pickCodes, windowState, lockTime, parseDrawCsv, validateDraw, generateBracket, advance, autopick, pickablePool, resolvePendingPicks, scorePick, type Draw, type Match, type Pick, type Player } from './index';
 
 describe('reference scoring examples', () => {
   it.each([
@@ -9,8 +9,23 @@ describe('reference scoring examples', () => {
   ] as const)('%s winner %s picked %s = %i', (score, winner, side, points) => {
     expect(scorePlayer({ winner, outcome: 'COMPLETED', completedSets: parseScore(score) }, side).total).toBe(points);
   });
-  it.each([['6-3', 'A', 9], ['3-6', 'A', 0], ['2-6', 'A', 0]] as const)('retirement %s, picked %s = %i points', (score, side, points) => {
+  // B retires between sets: every set not started is 6-3 to A.
+  it.each([['6-3', 'A', 15], ['6-3', 'B', 0], ['3-6', 'A', 9], ['3-6', 'B', 0]] as const)('retirement after %s, picked %s = %i points', (score, side, points) => {
     expect(scorePlayer({ winner: 'A', outcome: 'RETIRED', completedSets: parseScore(score) }, side).total).toBe(points);
+  });
+  // B retires mid-set: A takes that set with 6 games or 2 clear; a tiebreak is 7-6.
+  it.each([
+    ['6-4', '1-3', 3, 14], ['6-4', '6-6', 3, 12], ['6-4', '4-5', 3, 13], ['3-6', '2-1', 5, 17],
+  ] as const)('retirement %s with %s unfinished (best of %i) = %i points', (score, unfinished, bestOf, points) => {
+    const result = { winner: 'A' as const, outcome: 'RETIRED' as const, completedSets: parseScore(score), unfinishedSet: parseUnfinishedSet(unfinished), bestOf };
+    expect(scorePlayer(result, 'A').total).toBe(points);
+    expect(scorePlayer(result, 'B').total).toBe(0);
+  });
+  it('completes unfinished sets for scoring', () => {
+    expect(finishMatch(parseScore('6-4'), { a:4, b:5 }, 'A', 3)).toEqual([{ a:6, b:4 }, { a:7, b:5 }]);
+    expect(finishMatch([], { a:6, b:5 }, 'B', 3)).toEqual([{ a:6, b:7 }, { a:3, b:6 }]);
+    expect(() => parseUnfinishedSet('6-3')).toThrow();
+    expect(parseUnfinishedSet('')).toBeUndefined();
   });
   it('scores a walkover as a 6-3 straight-sets win', () => {
     // Best of 3 = 6-3 6-3: 6 net-set points + 6 game points + 3 bonus.

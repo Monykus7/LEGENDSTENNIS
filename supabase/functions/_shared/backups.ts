@@ -33,11 +33,16 @@ export async function queryBackup(provider:BackupProvider,names:{a:string;b:stri
   if(['live','inprogress','in progress'].includes(status))return{provider,confirmedLive:true};
   if(provider==='livetennis')return null; // Free Live Tennis API is only a live-state cross-check.
   if(!['completed','final','finished','retired','walkover','defaulted'].includes(status))return null;
-  const rawSets=row.completedSets??row.sets??(typeof row.score==='string'?parseScore(row.score):null);if(!Array.isArray(rawSets))return null;
+  const rawSets=row.completedSets??row.sets??(typeof row.score==='string'?row.score.trim().split(/\s+/).map((t:string)=>t.replace(/\(\d+\)$/,'').split(/[-–]/)):null);if(!Array.isArray(rawSets))return null;
   const sets=rawSets.map((s:any)=>({a:Number(s.a??s[0]),b:Number(s.b??s[1])}));
   if(sets.some(s=>!Number.isInteger(s.a)||!Number.isInteger(s.b)))return null;
+  // A retirement can end mid-set: keep that set apart, so scoring can finish it automatically.
+  const done=(s:{a:number;b:number})=>{const hi=Math.max(s.a,s.b),lo=Math.min(s.a,s.b);return hi===6&&lo<=4||hi===7&&(lo===5||lo===6)||hi>7&&hi-lo===2;};
+  const stopped=status==='retired'||status==='defaulted';const last=sets.at(-1);
+  const partial=stopped&&last&&!done(last)?last:undefined;if(partial)sets.pop();
   const validated=status==='walkover'?[]:parseScore(sets.map(s=>`${s.a}-${s.b}`).join(' '));
+  const unfinishedSet=partial&&(partial.a||partial.b)?(reversed?{a:partial.b,b:partial.a}:partial):undefined;
   const rawWinner=row.winner===1||row.winner==='A'?'A':row.winner===2||row.winner==='B'?'B':null;
   if(!rawWinner)return null;
-  return{provider,result:{winner:reversed?(rawWinner==='A'?'B':'A'):rawWinner,outcome:status==='walkover'?'WALKOVER':status==='retired'?'RETIRED':status==='defaulted'?'DEFAULTED':'COMPLETED',completedSets:reversed?validated.map(s=>({a:s.b,b:s.a})):validated}};
+  return{provider,result:{winner:reversed?(rawWinner==='A'?'B':'A'):rawWinner,outcome:status==='walkover'?'WALKOVER':status==='retired'?'RETIRED':status==='defaulted'?'DEFAULTED':'COMPLETED',completedSets:reversed?validated.map(s=>({a:s.b,b:s.a})):validated,unfinishedSet}};
 }

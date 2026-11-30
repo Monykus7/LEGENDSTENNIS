@@ -1,5 +1,5 @@
 import { db,json,cors,adminAuthorized,checked } from '../_shared/http.ts';
-import { normalizeName,parseScore,validateDraw,generateBracket,type Draw,type DrawEntry } from '@engine';
+import { normalizeName,parseScore,parseUnfinishedSet,validateDraw,generateBracket,type Draw,type DrawEntry } from '@engine';
 
 Deno.serve(async(req)=>{
   if(req.method==='OPTIONS')return new Response(null,{headers:cors});
@@ -23,7 +23,8 @@ Deno.serve(async(req)=>{
       const required=Math.ceil(match.draws.best_of/2);const won=sets.filter(s=>input.winner==='A'?s.a>s.b:s.b>s.a).length;
       if(input.status==='completed'&&(won!==required||sets.length-won>=required||sets.length>match.draws.best_of))throw new Error('Completed result must match best-of format');
       if(input.status==='completed'&&sets.length){const last=sets.at(-1)!;if((input.winner==='A'?last.a:last.b)<(input.winner==='A'?last.b:last.a))throw new Error('Winner must win the last set');}
-      await checked(client.rpc('apply_result',{p_id:input.id,p_status:input.status,p_winner:input.winner,p_sets:sets,p_source:'manual'}));
+      const live=['retired','defaulted'].includes(input.status)&&input.liveSet?parseUnfinishedSet(`${Number(input.liveSet.a)}-${Number(input.liveSet.b)}`)??null:null;
+      await checked(client.rpc('apply_result',{p_id:input.id,p_status:input.status,p_winner:input.winner,p_sets:sets,p_source:'manual',p_live_set:live}));
       await checked(client.rpc('recompute_scores',{p_draw:match.draw_id}));await checked(client.rpc('maintain_windows'));
       return json({ok:true});
     }

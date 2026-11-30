@@ -30,7 +30,7 @@ There are no payments, ads, paid tiers, or money flows.
 ## Connect a real game
 
 1. Create a Supabase project. Copy `.env.example` to `.env.local` and fill in **only** its URL and public anon/publishable-compatible key. Never place the service-role key in a `VITE_` variable.
-2. Apply the seven files in `supabase/migrations/` in filename order using `supabase db push`, or the SQL editor. They create the schema, policies, jobs, and Realtime publication.
+2. Apply the eight files in `supabase/migrations/` in filename order using `supabase db push`, or the SQL editor. They create the schema, policies, jobs, and Realtime publication.
 3. In Supabase Auth, enable email/password. For a private friends' game, disable email confirmation as chosen in the build plan, or configure custom SMTP. Add the deployed app origin and localhost to permitted Auth URLs. The local CLI settings live in `supabase/config.toml`.
 4. Sign up. In the SQL editor, promote only your account:
 

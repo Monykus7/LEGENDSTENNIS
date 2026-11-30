@@ -38,7 +38,11 @@ assert.equal(Number((await db.query('select points from pick_scores')).rows[0].p
 await db.query("select apply_result($1,'completed','B','[{\"a\":3,\"b\":6},{\"a\":2,\"b\":6}]','feed')",[matches[0].id]);assert.equal((await db.query('select winner from matches where id=$1',[matches[0].id])).rows[0].winner,'A');console.log('PASS feed cannot overwrite a manual result');
 await db.query("update matches set status='walkover',sets='[]' where id=$1",[matches[0].id]);await db.query('select recompute_scores($1)',[draw]);
 assert.equal(Number((await db.query('select points from pick_scores')).rows[0].points),15);console.log('PASS walkover scores as a 6-3 6-3 straight-sets win');
-await db.query(`update matches set status='completed',sets='[{"a":6,"b":3},{"a":6,"b":2}]' where id=$1`,[matches[0].id]);await db.query('select recompute_scores($1)',[draw]);
+await db.query(`update matches set status='retired',winner='A',sets='[{"a":6,"b":4}]',live_set='{"a":4,"b":5}' where id=$1`,[matches[0].id]);await db.query('select recompute_scores($1)',[draw]);
+assert.equal(Number((await db.query('select points from pick_scores')).rows[0].points),13);console.log('PASS retirement completes the unfinished set (4-5 becomes 7-5)');
+await db.query(`update matches set live_set='{"a":6,"b":6}' where id=$1`,[matches[0].id]);await db.query('select recompute_scores($1)',[draw]);
+assert.equal(Number((await db.query('select points from pick_scores')).rows[0].points),12);console.log('PASS retirement at a tiebreak scores 7-6');
+await db.query(`update matches set status='completed',live_set=null,sets='[{"a":6,"b":3},{"a":6,"b":2}]' where id=$1`,[matches[0].id]);await db.query('select recompute_scores($1)',[draw]);
 await assert.rejects(()=>db.query('update pick_windows set locked=false where draw_id=$1 and round=1',[draw]));console.log('PASS permanent round lock');
 await db.query('select maintain_windows()');console.log('PASS window maintenance job');
 await db.query("update matches set scheduled_at=now()+interval '1 hour' where draw_id=$1 and round=2",[draw]);

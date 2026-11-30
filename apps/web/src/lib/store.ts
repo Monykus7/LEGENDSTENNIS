@@ -167,7 +167,7 @@ export function pastWinners(lobbyId?:string){
 }
 export async function updateMatch(match:Match){
   if(!state.profile?.isAdmin)throw new Error('Admin access required.');
-  if(supabase&&!state.demo){const{error}=await supabase.functions.invoke('admin-action',{body:{action:'result',match:{id:match.id,sets:match.sets,winner:match.winner,status:match.status}}});if(error)throw error;await loadRemote();}
+  if(supabase&&!state.demo){const{error}=await supabase.functions.invoke('admin-action',{body:{action:'result',match:{id:match.id,sets:match.sets,winner:match.winner,status:match.status,liveSet:match.liveSet??null}}});if(error)throw error;await loadRemote();}
   else {let matches=advance(match,state.data.matches.map(m=>m.id===match.id?{...match,source:'manual' as const,updatedAt:new Date(gameNow()).toISOString()}:m));emit({data:{...state.data,matches,picks:resolvePendingPicks(state.data.picks,matches)}});}
   notify('Result saved. Points have been recalculated.');
 }
