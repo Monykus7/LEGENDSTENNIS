@@ -104,7 +104,7 @@ export async function loadRemote() {
     draws:ds.map((d:any)=>({id:d.id,tournamentId:d.tournament_id,tour:d.tour,drawSize:d.draw_size,bracketSize:d.bracket_size,bestOf:d.best_of})),
     players:ps.map((p:any)=>({id:p.id,name:p.full_name,country:p.country??'',tour:p.tour,espnId:p.espn_id})),
     matches:ms.map((m:any)=>({id:m.id,drawId:m.draw_id,round:m.round,matchNo:m.match_no,half:m.half,playerA:m.player_a,playerB:m.player_b,scheduledAt:m.scheduled_at,status:m.status,winner:m.winner??undefined,sets:m.sets??[],liveSet:m.live_set,source:m.source,updatedAt:m.updated_at,court:m.court})),
-    windows:ws.map((w:any)=>({drawId:w.draw_id,round:w.round,opensAt:w.opens_at,locksAt:w.locks_at,locksAtOverride:w.locks_at_override,openedEarly:w.opened_early,locked:w.locked})),
+    windows:ws.map((w:any)=>({drawId:w.draw_id,round:w.round,opensAt:w.opens_at,locksAt:w.locks_at,locksAtOverride:w.locks_at_override,openedEarly:w.opened_early,locked:w.locked,orderPublishedAt:w.order_published_at??undefined})),
     picks:picks.map(mapPick),lobbies:ls.map((l:any)=>({id:l.id,name:l.name,owner:l.owner,inviteCode:l.invite_code,description:l.description??'',color:l.color??'green'})),
     memberships:members.map((m:any)=>({lobbyId:m.lobby_id,userId:m.user_id})),profiles:profiles.map((p:any)=>({userId:p.user_id,displayName:p.display_name,isAdmin:p.is_admin,timezone:p.timezone})),
     publicScores:(publicResult.data??[]).map((s:any)=>({userId:s.user_id,tournamentId:s.tournament_id,round:s.round,points:Number(s.points),wins:Number(s.wins),netGames:Number(s.net_games??0)})),

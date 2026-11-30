@@ -169,6 +169,17 @@ export function windowState(window: PickWindow, matches: Match[], now = Date.now
   if (!window.opensAt || now < Date.parse(window.opensAt)) return 'closed';
   return window.openedEarly ? 'open-early' : 'open';
 }
+/**
+ * When a round that is not open yet will open: the exact time once it is set, otherwise the latest it can
+ * open (12 hours before its first scheduled match, or when the order of play is published; it opens
+ * sooner if the previous round finishes first). null while the round has no schedule at all.
+ */
+export function expectedOpening(window: PickWindow, matches: Match[]): { at: number; exact: boolean } | null {
+  if (window.opensAt) return { at: Date.parse(window.opensAt), exact: true };
+  const starts = matches.filter(m => m.drawId === window.drawId && m.round === window.round && m.status !== 'bye' && m.scheduledAt).map(m => Date.parse(m.scheduledAt!));
+  if (!starts.length) return null;
+  return { at: window.orderPublishedAt ? Date.parse(window.orderPublishedAt) : Math.min(...starts) - 12 * 3_600_000, exact: false };
+}
 export function openingTime(draw: Draw, round: number, matches: Match[], orderPublishedAt?: string): { opensAt?: string; openedEarly: boolean } {
   const previous = matches.filter(m => m.drawId === draw.id && m.round === round - 1);
   if (round === 1 || (previous.length > 0 && previous.every(isFinished))) return { opensAt: new Date().toISOString(), openedEarly: false };

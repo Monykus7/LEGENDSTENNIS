@@ -2,7 +2,16 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { X, ArrowUpRight, LoaderCircle, Check, LockKeyhole, CloudOff, CircleAlert } from 'lucide-react';
 import { gameNow, useGame, type SaveState } from '../lib/store';
 import type { PickWindow, Match, Player } from '../../../../packages/engine/src';
-import { lockTime, windowState } from '../../../../packages/engine/src';
+import { expectedOpening, lockTime, windowState } from '../../../../packages/engine/src';
+const when=(t:number)=>new Date(t).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+/** Exact opening date and time when known; otherwise the latest it can open; otherwise what it waits for. */
+export function openingText(win:PickWindow|undefined,matches:Match[],now=gameNow()):string{
+  if(!win)return 'Opens after the previous round';
+  const o=expectedOpening(win,matches);
+  if(!o)return 'Opens as soon as the previous round finishes';
+  if(o.exact||o.at<=now)return `Opens ${when(Math.max(o.at,now))}`;
+  return `Opens by ${when(o.at)}, sooner if the previous round finishes`;
+}
 
 export function TennisBall({size=24,className=''}:{size?:number;className?:string}){return <svg width={size} height={size} viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true"><circle cx="20" cy="20" r="18" fill="currentColor"/><path d="M5 10c17 5 17 15 8 26M29 4c-8 11-7 21 8 25" stroke="var(--ball-seam, #163c2b)" strokeWidth="1.7"/></svg>;}
 export const initials=(name:string)=>name.split(' ').filter(Boolean).map(n=>n[0]).slice(0,2).join('');
@@ -22,7 +31,7 @@ export function SaveBadge({status='saved'}:{status?:SaveState}){const Icon=statu
 export function Countdown({window:win,matches,now}:{window?:PickWindow;matches:Match[];now:number}){
   if(!win)return <span>Not open yet</span>;
   const status=windowState(win,matches,now);if(status==='locked')return <span className="countdown"><LockKeyhole size={12}/>Picks locked</span>;
-  if(status==='closed')return <span>Opens after the previous round</span>;
+  if(status==='closed')return <span>{openingText(win,matches,now)}</span>;
   const end=lockTime(win,matches);if(!end)return <span>Awaiting schedule</span>;
   const diff=Math.max(0,end-now),h=Math.floor(diff/3_600_000),m=Math.floor(diff%3_600_000/60_000),s=Math.floor(diff%60_000/1000);
   return <span className="countdown">{h>=24?`${Math.floor(h/24)}d ${h%24}h`:`${String(h).padStart(2,'0')}h ${String(m).padStart(2,'0')}m ${String(s).padStart(2,'0')}s`}</span>;
